@@ -76,8 +76,11 @@ want mustache && run mustache moodle-plugin-ci mustache
 want grunt && run grunt moodle-plugin-ci grunt --max-lint-warnings 0
 want phpunit && run phpunit moodle-plugin-ci phpunit --fail-on-warning --fail-on-skipped --fail-on-incomplete
 if want adapters; then
+    # As on GitHub: from Moodle's main phpunit.xml, where the suites of the adapters are; a suite without a test fails.
     run adapters bash -c 'for s in slcmod_assign_testsuite slcmod_quiz_testsuite; do
-        moodle-plugin-ci phpunit --fail-on-warning --fail-on-skipped --fail-on-incomplete --testdox --testsuite $s || exit 1; done'
+        (cd moodle && php vendor/bin/phpunit --fail-on-warning --fail-on-skipped --fail-on-incomplete --testdox \
+            --testsuite $s) > ci-logs/phpunit-$s.log 2>&1; rc=$?; cat ci-logs/phpunit-$s.log
+        [[ $rc -eq 0 ]] && grep -qE "^OK \([1-9][0-9]* tests?," ci-logs/phpunit-$s.log || { echo "FAIL $s"; exit 1; }; done'
 fi
 if want race; then
     # The races need a site of their own (main tables next to the PHPUnit and Behat ones), as on GitHub.

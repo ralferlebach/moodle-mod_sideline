@@ -123,8 +123,13 @@ jobs:
         if: ${{ always() }}
         run: |
           set -o pipefail
+          # The suites of the adapters are components of their own: they are in Moodle's main phpunit.xml, not in the
+          # one of mod_sideline that "moodle-plugin-ci phpunit" uses (there they ran no test at all, up to 0.4.5).
+          # A suite that runs no test fails the step.
           for suite in slcmod_assign_testsuite slcmod_quiz_testsuite; do
-            moodle-plugin-ci phpunit --fail-on-warning --fail-on-skipped --fail-on-incomplete --testdox --testsuite $suite 2>&1 | tee -a ci-logs/phpunit-adapters.log
+            (cd moodle && php vendor/bin/phpunit --fail-on-warning --fail-on-skipped --fail-on-incomplete --testdox \
+              --testsuite $suite) 2>&1 | tee ci-logs/phpunit-$suite.log
+            grep -qE '^OK \([1-9][0-9]* tests?,' ci-logs/phpunit-$suite.log || { echo "FAIL no test of $suite ran"; exit 1; }
           done
       - name: Concurrency races (real parallel processes, issues 3 and 8)
         if: ${{ always() }}

@@ -32,6 +32,8 @@ class slow_ai_manager extends \core_ai\manager {
     public int $millis = 1500;
     /** @var string File created when the first call starts, with the prompt in it; empty for none. */
     public string $signal = '';
+    /** @var string How the provider fails after its time: '' (it answers), 'exception' or 'error' (a failed answer). */
+    public string $fail = '';
 
     #[\Override]
     protected function call_action_provider(
@@ -46,6 +48,20 @@ class slow_ai_manager extends \core_ai\manager {
             $this->signal = '';
         }
         usleep($this->millis * 1000);
+        if ($this->fail === 'exception') {
+            throw new \RuntimeException('Provider unreachable (race)');
+        }
+        if ($this->fail === 'error') {
+            // Moodle 5.0 added "error" (and stores it); 4.5 does not know the argument.
+            $class = \core_ai\aiactions\responses\response_generate_text::class;
+            $arguments = ['success' => false, 'errorcode' => 500, 'errormessage' => 'Provider down (race)'];
+            foreach ((new \ReflectionMethod($class, '__construct'))->getParameters() as $parameter) {
+                if ($parameter->getName() === 'error') {
+                    $arguments['error'] = 'Internal server error';
+                }
+            }
+            return new $class(...$arguments);
+        }
         $blocks = [];
         if (preg_match('/FACTS:\n(.*?)\n\nOUTPUT FORMAT/s', $prompt, $m)) {
             foreach (json_decode($m[1], true)['blocks'] ?? [] as $block) {

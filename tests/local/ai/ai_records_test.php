@@ -274,8 +274,10 @@ final class ai_records_test extends \advanced_testcase {
             return (int) $DB->insert_record('ai_action_register', (object) $register);
         };
         // As releases before 0.4.1 registered it, and a call of the text editor while a teacher edits the activity.
-        $own = $entry("You phrase.\n\nFACTS:\n{}\n\nOUTPUT FORMAT: respond with JSON only, no other text:\n{}");
+        $own = $entry((new prompt_builder())->build(new pseudonymizer([], 'Ann', '%d', time()), 'mentor', 'en'));
         $editor = $entry('Improve the description of this activity.');
+        // Another placement with the markers the heuristic up to 0.4.5 looked for (#33).
+        $markers = $entry("Rate this.\n\nFACTS:\n{}\n\nOUTPUT FORMAT: respond with JSON only, no other text:\n{}");
         mod_sideline_upgrade_attribute_ai_calls();
         $attributed = array_map('intval', $DB->get_fieldset_select(
             'sideline_aicall',
@@ -285,6 +287,7 @@ final class ai_records_test extends \advanced_testcase {
         ));
         $this->assertSame([$own], $attributed);
         $this->assertNotContains($editor, $attributed);
+        $this->assertNotContains($markers, $attributed);
 
         // Run again (an interrupted upgrade): nothing is attributed twice.
         mod_sideline_upgrade_attribute_ai_calls();
@@ -315,39 +318,6 @@ final class ai_records_test extends \advanced_testcase {
         (new \mod_sideline\task\purge_cache())->execute();
         ob_end_clean();
         $this->assertTrue($this->holds_text($b[0]));
-    }
-
-    public function test_entries_of_0_4_1_without_an_instance_are_found_and_emptied_by_the_administrator(): void {
-        global $DB;
-        [$a, , $foreign] = $this->three_callers();
-        $usercontext = (int) \context_user::instance($this->student->id)->id;
-        $text = (int) $DB->insert_record('ai_action_generate_text', (object) [
-            'prompt' => "You phrase.\n\nFACTS:\n{}\n\nOUTPUT FORMAT: respond with JSON only, no other text:\n{}",
-            'generatedcontent' => '{"commentary":"Well done"}',
-        ]);
-        $register = ['actionname' => 'generate_text', 'actionid' => $text, 'success' => 1, 'userid' => $this->student->id,
-            'contextid' => $usercontext, 'provider' => 'aiprovider_openai', 'timecreated' => time(), 'timecompleted' => time()];
-        if (array_key_exists('courseid', $DB->get_columns('ai_action_register'))) {
-            $register['courseid'] = 0;
-        }
-        $DB->insert_record('ai_action_register', (object) $register);
-
-        $this->assertSame([], ai_records::unattributed(), 'A site installed with 0.4.3 has no entries of 0.4.1');
-        // The upgrade to 0.4.3 records when every call got a record of origin. Entries after it are never included:
-        // a call in flight writes its record only after the provider's answer.
-        set_config('aiattributionsince', time() + 1, 'mod_sideline');
-        $late = (int) $DB->insert_record('ai_action_generate_text', (object) [
-            'prompt' => "You phrase.\n\nFACTS:\n{}\n\nOUTPUT FORMAT: respond with JSON only, no other text:\n{}",
-            'generatedcontent' => '{"commentary":"In flight"}',
-        ]);
-        $DB->insert_record('ai_action_register', (object) (['actionid' => $late, 'timecreated' => time() + 5] + $register));
-        $this->assertSame([$text], ai_records::unattributed(), 'Only the prompt of the plugin without a record of origin');
-        $this->assertSame(1, ai_records::forget_unattributed());
-        $this->assertFalse($this->holds_text($text));
-        $this->assertTrue($this->holds_text($a[0]), 'Attributed entries are the instances\' to empty');
-        $this->assertTrue($this->holds_text($foreign), 'Another plugin\'s entry is never touched');
-        $this->assertSame([], ai_records::unattributed(), 'Nothing left: a second run finds nothing');
-        $this->assertTrue($this->holds_text($late), 'The call in flight keeps its entry');
     }
 
     public function test_a_call_of_another_plugin_with_the_same_prompt_at_the_same_moment_is_never_taken_for_its_own(): void {
@@ -394,43 +364,121 @@ final class ai_records_test extends \advanced_testcase {
         $this->assertTrue($this->holds_text((int) $foreign->textid), 'The other plugin\'s entry with the same prompt is kept');
     }
 
+    /**
+     * A foreign call with exactly the prompt of the coach, sent while the provider answers the coach, then the
+     * provider's answer to the coach: the deterministic setup of #32.
+     *
+     * @param callable $answer Returns the provider's answer to the coach (or throws) after the foreign call.
+     */
+    private function foreign_call_during_own(callable $answer): void {
+        $usercontext = \context_user::instance($this->student->id);
+        $studentid = (int) $this->student->id;
+        ['mock' => $mock] = $this->get_mocked_http_client($this->history);
+        $mock->append(function (\Psr\Http\Message\RequestInterface $request) use ($usercontext, $studentid, $answer) {
+            $body = json_decode((string) $request->getBody(), true);
+            $foreign = new \core_ai\aiactions\generate_text(
+                contextid: $usercontext->id,
+                userid: $studentid,
+                prompttext: end($body['messages'])['content']
+            );
+            $this->assertTrue(\core\di::get(\core_ai\manager::class)->process_action($foreign)->get_success());
+            return $answer();
+        });
+        // The answer to the other plugin's call.
+        $mock->append($this->responder(200));
+    }
+
+    /**
+     * The only entry of another plugin, registered while the coach's call failed, and the withdrawal after it.
+     *
+     * @param callable $answer The provider's answer to the coach (or an exception).
+     * @param int $ownentries Entries core registers for the coach's failed call.
+     */
+    private function assert_failed_call_attributes_nothing(callable $answer, int $ownentries): void {
+        global $DB;
+        $this->foreign_call_during_own($answer);
+        $this->assertSame('template', $this->get($this->a)['commentary']['source'], 'The coach fell back to templates');
+        $this->resetDebugging();
+
+        $entries = $DB->get_records_sql(
+            'SELECT r.id AS registerid, r.success, t.id AS textid, t.prompt
+               FROM {ai_action_register} r
+               JOIN {ai_action_generate_text} t ON t.id = r.actionid
+           ORDER BY r.id'
+        );
+        $this->assertCount(1 + $ownentries, $entries);
+        $foreign = reset($entries);
+        $this->assertSame(1, (int) $foreign->success, 'The other plugin\'s call succeeded');
+        $this->assertCount(1, array_unique(array_map(static fn($e): string => (string) $e->prompt, $entries)), 'One prompt');
+        $this->assertSame(
+            1,
+            count(array_filter($entries, static fn($e): bool => (int) $e->success === 1)),
+            'Exactly one successful entry with the prompt: the other plugin\'s'
+        );
+        $this->assertSame(0, $DB->count_records('sideline_aicall'), 'Before the withdrawal: nothing recorded for the coach');
+
+        $sideline = $DB->get_record('sideline', ['id' => $this->a->id]);
+        $studentid = (int) $this->student->id;
+        consent_manager::record_decision($sideline, $studentid, false, \context_module::instance($this->a->cmid)->id, time());
+        $this->assertSame(0, $DB->count_records('sideline_aicall'), 'After the withdrawal: still nothing recorded');
+        $this->assertTrue($this->holds_text((int) $foreign->textid), 'The other plugin\'s entry keeps prompt and answer');
+    }
+
+    public function test_an_exception_of_the_own_call_never_takes_the_single_entry_of_another_plugin(): void {
+        // The provider throws: core registers nothing for the coach, the only entry with the prompt is the other
+        // plugin's. Before #32 it was recorded for the coach and emptied by the withdrawal.
+        $this->assert_failed_call_attributes_nothing(static function () {
+            throw new \RuntimeException('Provider unreachable');
+        }, 0);
+    }
+
+    public function test_a_failed_answer_to_the_own_call_never_takes_an_entry_of_another_plugin(): void {
+        // The provider answers with an error: core registers the coach's failed entry, nothing is recorded.
+        $this->assert_failed_call_attributes_nothing(static fn() => new \GuzzleHttp\Psr7\Response(
+            500,
+            ['Content-Type' => 'application/json'],
+            '{"error":{"message":"down"}}'
+        ), 1);
+    }
+
     public function test_an_ambiguous_entry_is_never_recorded(): void {
         global $DB;
         $usercontext = (int) \context_user::instance($this->student->id)->id;
         $prompt = "You phrase.\n\nFACTS:\n{}\n\nOUTPUT FORMAT: respond with JSON only, no other text:\n{}";
         $after = ai_records::last_id();
-        foreach (['one', 'two'] as $responseid) {
-            $text = $DB->insert_record('ai_action_generate_text', (object) ['prompt' => $prompt, 'responseid' => $responseid,
-                'generatedcontent' => 'x']);
-            $register = ['actionname' => 'generate_text', 'actionid' => $text, 'success' => 1, 'userid' => $this->student->id,
-                'contextid' => $usercontext, 'provider' => 'aiprovider_openai', 'timecreated' => time(),
-                'timecompleted' => time()];
-            if (array_key_exists('courseid', $DB->get_columns('ai_action_register'))) {
-                $register['courseid'] = 0;
-            }
-            $DB->insert_record('ai_action_register', (object) $register);
-        }
-        // Without an answer id, two entries match: none is recorded (fail-closed).
-        $this->assertSame(0, ai_records::attribute(
-            (int) $this->a->id,
-            (int) $this->student->id,
-            $usercontext,
-            $after,
-            $prompt,
-            time()
-        ));
-        $this->assertDebuggingCalled();
-        $this->assertSame(0, $DB->count_records('sideline_aicall'));
-        // With the answer id, exactly the own one.
-        $this->assertSame(1, ai_records::attribute(
+        $attribute = fn(string $responseid): int => ai_records::attribute(
             (int) $this->a->id,
             (int) $this->student->id,
             $usercontext,
             $after,
             $prompt,
             time(),
-            'two'
-        ));
+            $responseid
+        );
+        foreach ([['one', 1], ['two', 1], ['', 0], ['', 1], ['', 1]] as [$responseid, $success]) {
+            $text = $DB->insert_record('ai_action_generate_text', (object) ['prompt' => $prompt, 'responseid' => $responseid,
+                'generatedcontent' => 'x']);
+            $register = ['actionname' => 'generate_text', 'actionid' => $text, 'success' => $success,
+                'userid' => $this->student->id, 'contextid' => $usercontext, 'provider' => 'aiprovider_openai',
+                'timecreated' => time(), 'timecompleted' => time()];
+            if (array_key_exists('courseid', $DB->get_columns('ai_action_register'))) {
+                $register['courseid'] = 0;
+            }
+            $DB->insert_record('ai_action_register', (object) $register);
+        }
+        // An answer id no successful entry carries: nothing.
+        $this->assertSame(0, $attribute('three'));
+        $this->assertDebuggingCalled();
+        // Without an answer id, two successful entries match (the failed one never does): none is recorded.
+        $this->assertSame(0, $attribute(''));
+        $this->assertDebuggingCalled();
+        $this->assertSame(0, $DB->count_records('sideline_aicall'));
+        // With the answer id, exactly the own one.
+        $this->assertSame(1, $attribute('two'));
+        $this->assertSame(1, $DB->count_records('sideline_aicall'));
+        // Once recorded, never twice.
+        $this->assertSame(0, $attribute('two'));
+        $this->assertDebuggingCalled();
         $this->assertSame(1, $DB->count_records('sideline_aicall'));
     }
 }

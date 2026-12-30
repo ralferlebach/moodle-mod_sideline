@@ -26,7 +26,8 @@ namespace mod_sideline\local\ai;
  *
  * Attribution: while the call runs, the person's AI lock of this plugin is held, so no other instance makes a
  * call for the same person at the same time. The entry is the one created after the call started, for this
- * person and context, with exactly the prompt that was sent.
+ * person and context, successful, with exactly the prompt that was sent and the provider's id of the answer. Only a
+ * call with a successful answer is attributed (attribute()).
  *
  * Emptying: the same fields that the subsystem's own privacy provider empties
  * (core_ai\privacy\provider::delete_data_for_user(): prompt, responseid, fingerprint, generatedcontent of
@@ -49,15 +50,14 @@ class ai_records {
     private const CHUNK = 500;
 
     /**
-     * Whether a prompt has the form of this plugin's prompts (prompt_builder, unchanged since 0.3.0): the generation
-     * with its facts or the translation with its texts, and the fixed output instruction.
+     * Whether a prompt has the complete form of this plugin's prompts (legacy_ai_entries::kind(), unchanged since
+     * 0.2.0): the whole rules block, the sections in their order, and the whole output instruction.
      *
      * @param string $prompt Prompt as the AI subsystem stored it.
      * @return bool
      */
     public static function is_plugin_prompt(string $prompt): bool {
-        return str_contains($prompt, 'OUTPUT FORMAT: respond with JSON only')
-            && (str_contains($prompt, "\n\nFACTS:\n") || str_contains($prompt, "\n\nTEXTS:\n"));
+        return legacy_ai_entries::kind($prompt) !== null;
     }
 
     /**
@@ -82,14 +82,19 @@ class ai_records {
     }
 
     /**
-     * Record the entry a call caused: after $after, for this person and context, with this prompt and, when the
-     * provider answered, with the provider's id of this answer.
+     * Record the entry of a successful call: after $after, for this person and context, successful, with this prompt
+     * and with the provider's id of this answer.
      *
-     * The lock of the person (lock()) keeps the plugin's own calls apart, but not those of another plugin: a call of
-     * another plugin for the same person in the same context with the very same prompt can be registered in the
-     * same moment. The provider's answer id tells them apart. When it does not (no answer, or several entries still
-     * match), nothing is recorded: an entry of another plugin is never taken for the plugin's own (fail-closed); the
-     * own entry then stays with the subsystem, as one of another plugin would.
+     * Only for a successful answer (core_text_generator::generate()): core stores the entry of a provider before it
+     * returns the provider's answer, so the own entry is certainly among the candidates. The lock of the person
+     * (lock()) keeps the plugin's own calls apart, but not those of another plugin: a call of another plugin for the
+     * same person in the same context with the very same prompt can be registered in the same moment. The answer
+     * id tells them apart; when it does not (several entries still match), nothing is recorded (fail-closed).
+     *
+     * A call without a successful answer is never attributed (#32): after an exception or a failed answer the own
+     * entry may be missing or failed, and a single entry of another plugin with the same prompt would be taken for
+     * it. The prompts of such failed calls stay with the subsystem like those of another plugin; the person's own
+     * data request through Moodle's privacy API (core_ai) still reaches them (docs/privacy/DATENSCHUTZ.md).
      *
      * @param int $sidelineid Instance id.
      * @param int $userid User id.
@@ -97,7 +102,7 @@ class ai_records {
      * @param int $after Highest register id before the call.
      * @param string $prompt Prompt that was sent.
      * @param int $now Current time.
-     * @param string|null $responseid The provider's id of the answer, null without an answer.
+     * @param string $responseid The provider's id of the answer ('' when the provider gave none).
      * @return int Number of recorded entries (0 or 1).
      */
     public static function attribute(
@@ -107,7 +112,7 @@ class ai_records {
         int $after,
         string $prompt,
         int $now,
-        ?string $responseid = null,
+        string $responseid,
     ): int {
         global $DB;
 
@@ -115,11 +120,12 @@ class ai_records {
             "SELECT r.id, t.prompt, t.responseid
                FROM {ai_action_register} r
                JOIN {ai_action_generate_text} t ON t.id = r.actionid
-              WHERE r.actionname = :action AND r.userid = :userid AND r.contextid = :contextid AND r.id > :after",
+              WHERE r.actionname = :action AND r.userid = :userid AND r.contextid = :contextid AND r.id > :after
+                AND r.success = 1",
             ['action' => 'generate_text', 'userid' => $userid, 'contextid' => $contextid, 'after' => $after]
         );
         $matches = array_filter($rows, static fn($row): bool => (string) $row->prompt === $prompt
-            && ($responseid === null || $responseid === '' || (string) $row->responseid === $responseid));
+            && (string) $row->responseid === $responseid);
         $matches = array_filter(
             $matches,
             static fn($row): bool => !$DB->record_exists('sideline_aicall', ['actionid' => $row->id])
@@ -169,53 +175,6 @@ class ai_records {
      */
     public static function forget_older_than(int $before): int {
         return self::forget_select('timecreated < :before', ['before' => $before]);
-    }
-
-    /**
-     * Entries in users' contexts that have the form of the plugin's prompts but no record of origin, made before the
-     * upgrade to 0.4.3: calls of 0.4.1, which registered them in the user context before origins were recorded (and
-     * calls of 0.4.2 whose attribution failed). They belong to no instance. Later entries are never included, so that
-     * a call in flight, whose record of origin is written after the provider's answer, is not touched. A site
-     * installed with 0.4.3 or later has none.
-     *
-     * The prompts of these older entries are read to recognise their form; nothing of them is returned.
-     *
-     * @return int[] Ids in ai_action_generate_text.
-     */
-    public static function unattributed(): array {
-        global $DB;
-
-        $before = (int) get_config('mod_sideline', 'aiattributionsince');
-        if (!$before || !$DB->get_manager()->table_exists('ai_action_register')) {
-            return [];
-        }
-        $ids = [];
-        $rs = $DB->get_recordset_sql(
-            "SELECT t.id, t.prompt
-               FROM {ai_action_register} r
-               JOIN {ai_action_generate_text} t ON t.id = r.actionid
-               JOIN {context} ctx ON ctx.id = r.contextid AND ctx.contextlevel = :level
-              WHERE r.actionname = :action AND r.timecreated < :before
-                AND NOT EXISTS (SELECT 1 FROM {sideline_aicall} a WHERE a.actionid = r.id)",
-            ['level' => CONTEXT_USER, 'action' => 'generate_text', 'before' => $before]
-        );
-        foreach ($rs as $row) {
-            if (self::is_plugin_prompt((string) $row->prompt)) {
-                $ids[] = (int) $row->id;
-            }
-        }
-        $rs->close();
-        return $ids;
-    }
-
-    /**
-     * Empty the unattributed entries of 0.4.1 (unattributed()): an action of the site administrator, because they
-     * cannot be told apart by instance and a withdrawal in one instance cannot reach them.
-     *
-     * @return int Number of emptied entries.
-     */
-    public static function forget_unattributed(): int {
-        return self::empty_texts(self::unattributed());
     }
 
     /**
@@ -271,12 +230,13 @@ class ai_records {
     }
 
     /**
-     * Empty the text fields of entries of ai_action_generate_text.
+     * Empty the text fields of entries of ai_action_generate_text: only for entries of the plugin, attributed
+     * (forget_select()) or confirmed by the administrator (legacy_ai_entries::empty_confirmed()).
      *
      * @param int[] $textids Ids in ai_action_generate_text.
      * @return int Number of entries.
      */
-    private static function empty_texts(array $textids): int {
+    public static function empty_texts(array $textids): int {
         global $DB;
 
         $fields = self::text_fields();

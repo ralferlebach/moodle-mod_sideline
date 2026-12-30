@@ -54,7 +54,7 @@ Zuständig: DSB. Entscheidung: Datum: ______ Name/Rolle: ______
 | D3a | Frist für Prompts und Antworten im KI-Kern (`airetentiondays`, ab 0.4.3) | 0 (unbegrenzt) / Tage | 90 Tage (Voreinstellung); kürzer, wenn kein Support-Bedarf. Die Frist leert Einträge in `ai_action_generate_text` wie ein Widerruf, hängt also an E-28: Fällt E-28 auf B, ist sie auf 0 zu setzen | |
 | D3b | Frist Zustimmungsprotokoll (`consentlogretentiondays`) | 0 / Tage | Nachweispflicht der Einwilligung: so lange die Verarbeitung läuft plus Verjährung | |
 | D3c | Frist Interviewantworten (`answerretentiondays`) | 0 / Tage | 365 (Voreinstellung) | |
-| D3d | Einträge aus 0.4.1 ohne Instanz leeren (`cli/privacy_check.php --empty-unattributed`) | leeren / stehen lassen | leeren: ein Widerruf erreicht sie nicht | |
+| D3d | Einträge ohne Instanz aus Releases vor 0.4.3 leeren (ab 0.4.6: `cli/privacy_check.php --list-unattributed`, dann `--empty-unattributed --confirm=<code>` je gelisteter Menge) | leeren / stehen lassen / nur bestimmte Mengen | leeren nach Sichtung der Liste: ein Widerruf erreicht sie nicht. Erkannt wird nur die vollständige feste Form der Prompts des Plugins; ein fremder Prompt mit genau diesem Text (etwa eine Kopie des Plugins) ist nicht unterscheidbar (`DATENSCHUTZ.md`, Abschnitt 5). Läuft auf der Website ein solches Plugin, stehen lassen | |
 | D5 | Auftragsverarbeitung mit dem KI-Anbieter, Protokolle beim Anbieter, verkettbare Kennung `user` des Kerns | Vertrag, Konfiguration des Anbieters | Vertrag mit Löschfrist beim Anbieter; Anbieter ohne Training auf Eingaben | |
 
 Nachweis auf dem Zielsystem (DoD 2): Ausgabe von `php mod/sideline/cli/privacy_check.php` nach dem ersten Lauf der geplanten Aufgabe, ohne FAIL, mit Datum ablegen.
@@ -69,11 +69,13 @@ Zuständig: DSB, Verwaltung (D5). Datum: ______ Name/Rolle: ______
 
 | Option | Folge |
 |---|---|
-| A (Empfehlung) | Zugriff wie umgesetzt: nur die Felder, die auch die Privacy-API des Kerns leert, nur Einträge mit Herkunftssatz; Registerzeilen bleiben. Derselbe Zugriff dient der Frist `airetentiondays` (Voreinstellung 90 Tage, also ab Werk aktiv) und `--empty-unattributed` |
+| A (Empfehlung) | Zugriff wie umgesetzt: nur die Felder, die auch die Privacy-API des Kerns leert, nur Einträge mit Herkunftssatz; Registerzeilen bleiben. Derselbe Zugriff dient der Frist `airetentiondays` (Voreinstellung 90 Tage, also ab Werk aktiv) und dem bestätigten Leeren nach D3d |
 | B | kein Zugriff; der Widerruf leert nichts im Kern, nur Admins über `tool_dataprivacy` (leert alle Einträge des Nutzerkontexts, auch anderer Plugins); `airetentiondays` auf 0 |
 | C | A bis zu einem Kern-Patch (Privacy-API je Eintrag), danach dessen Nutzung; Tracker-Issue anlegen |
 
 Zuständig: Produktverantwortung, Betrieb. Entscheidung: ☐ A ☐ B ☐ C Datum: ______ Name/Rolle: ______
+
+**Ausschluss der Fehlzuordnung (#32, ab 0.4.6):** Zugeordnet und damit geleert wird nur der Eintrag eines Aufrufs mit erfolgreicher Antwort, der erfolgreich ist und genau den gesendeten Prompt und die Antwort-ID trägt; passt mehr als einer, keiner. Nach Ausnahme, Fehlantwort oder ohne Anbieter wird nichts zugeordnet. Bis 0.4.5 konnte bei einer Ausnahme ein einzelner fremder Eintrag mit demselben Prompt zugeordnet und beim Widerruf geleert werden. Nachweis: `ai_records_test::test_an_exception_of_the_own_call_never_takes_the_single_entry_of_another_plugin` (schlägt mit dem Code von 0.4.5 fehl: ein Herkunftssatz vor dem Widerruf), `::test_a_failed_answer_to_the_own_call_never_takes_an_entry_of_another_plugin`, Wettlauf 5b mit echten Prozessen (`tools/race/run.php`); `docs/ISSUE_NACHWEISE_0.4.6.md`. Folge für Option A: Die Einträge fehlgeschlagener eigener Aufrufe bleiben wie fremde im Kern (erreichbar über die Datenschutzanfrage der Person).
 
 **Fachlicher Review (#28, DoD 4):** Datenschutz und Datenverlust durch das gezielte Leeren (eigene Einträge ja, fremde nie; Widerrufe unter 0.4.1 haben fremde Einträge unwiderruflich geleert, `DATENSCHUTZ.md`, Abschnitt 3 „Altbestand“). Geprüft von: ______ Datum: ______ Ergebnis: ☐ ohne Einwand ☐ mit Auflagen: ______
 

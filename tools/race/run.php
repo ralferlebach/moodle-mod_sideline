@@ -264,6 +264,42 @@ $check(
         . ', other plugin ' . json_encode($results[1]) . ', generation ' . json_encode($results[0])
 );
 
+// 5b. The same while the provider fails for the generation (#32): an exception (core registers nothing for the
+// coach) or a failed answer (core registers the coach's failed entry). The other plugin's successful entry is the only
+// one with the prompt that succeeded; it is never recorded for the coach, and the withdrawal leaves it intact.
+foreach (['exception', 'error'] as $fail) {
+    \mod_sideline\local\consent\consent_manager::record_decision($sideline, (int) $student->id, true, $context->id, time());
+    $DB->delete_records('sideline_cache', ['sidelineid' => $sideline->id]);
+    $after = (int) $DB->get_field_sql('SELECT MAX(id) FROM {ai_action_register}');
+    $signal = make_request_directory() . '/prompt';
+    $results = sideline_race([
+        ['action' => 'generate_core', 'instance' => $sideline->id, 'user' => $student->id, 'signal' => $signal,
+            'fail' => $fail],
+        ['action' => 'foreign_same_prompt', 'instance' => $sideline->id, 'user' => $student->id, 'waitfor' => $signal],
+    ]);
+    $entries = $DB->get_records_sql(
+        'SELECT r.id, r.success, t.id AS textid, t.prompt FROM {ai_action_register} r
+           JOIN {ai_action_generate_text} t ON t.id = r.actionid
+          WHERE r.id > ? AND r.userid = ? ORDER BY r.id',
+        [$after, $student->id]
+    );
+    $succeeded = array_values(array_filter($entries, static fn($e): bool => (int) $e->success === 1));
+    $recordedbefore = $DB->count_records_select('sideline_aicall', 'actionid > ?', [$after]);
+    \mod_sideline\local\consent\consent_manager::record_decision($sideline, (int) $student->id, false, $context->id, time());
+    $recordedafter = $DB->count_records_select('sideline_aicall', 'actionid > ?', [$after]);
+    $foreignentry = $succeeded[0] ?? null;
+    $check(
+        "a generation that fails ($fail) never takes the entry of another plugin with the same prompt",
+        count($entries) === ($fail === 'error' ? 2 : 1) && count($succeeded) === 1
+            && count(array_unique(array_map(static fn($e) => (string) $e->prompt, $entries))) === 1
+            && $recordedbefore === 0 && $recordedafter === 0
+            && ($results[0]['source'] ?? '') !== 'ai' && $foreignentry
+            && $DB->get_field('ai_action_generate_text', 'generatedcontent', ['id' => $foreignentry->textid]) !== '',
+        count($entries) . ' entries, ' . count($succeeded) . " successful, recorded before/after withdrawal $recordedbefore/"
+            . "$recordedafter, other plugin " . json_encode($results[1]) . ', generation ' . json_encode($results[0])
+    );
+}
+
 // 6. Day counts: a statement on one node, the end of sharing on another, at the same time.
 $groupcourse = $gen->create_course(['enablecompletion' => 1, 'shortname' => 'race_group_' . $stamp]);
 $unit = $gen->create_module('page', ['course' => $groupcourse->id, 'name' => 'Race group unit',

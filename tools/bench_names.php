@@ -57,6 +57,7 @@ define('CLI_SCRIPT', true);
 
 require(__DIR__ . '/../../../config.php');
 require_once($CFG->libdir . '/clilib.php');
+require_once(__DIR__ . '/bench_lib.php');
 require_once($CFG->libdir . '/testing/generator/lib.php');
 if (file_exists($CFG->libdir . '/testing/classes/util.php')) {
     require_once($CFG->libdir . '/testing/classes/util.php');
@@ -146,51 +147,6 @@ function bench_names_cpu(): float {
     return ($u['ru_utime.tv_sec'] + $u['ru_stime.tv_sec']) * 1000 + ($u['ru_utime.tv_usec'] + $u['ru_stime.tv_usec']) / 1000;
 }
 
-/**
- * The execution plan of a query, as the database runs it, one line per step: the full plan is JSON
- * (PostgreSQL and MariaDB), so that a cursor or duplicate lines cannot lose a part of it.
- *
- * @param string $sql Query with Moodle table names and named parameters.
- * @param array $params Parameters.
- * @return string[] Lines of the plan.
- */
-function bench_names_plan(string $sql, array $params): array {
-    global $DB;
-    if ($DB->get_dbfamily() === 'postgres') {
-        $raw = $DB->get_field_sql('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' . $sql, $params);
-    } else if ($DB->get_dbfamily() === 'mysql' && $DB->get_dbvendor() === 'mariadb') {
-        $raw = $DB->get_field_sql('ANALYZE FORMAT=JSON ' . $sql, $params);
-    } else if ($DB->get_dbfamily() === 'mysql') {
-        return explode("\n", (string) $DB->get_field_sql('EXPLAIN ANALYZE ' . $sql, $params));
-    } else {
-        return ['no plan for ' . $DB->get_dbfamily()];
-    }
-    $lines = [];
-    $walk = static function ($node, int $depth) use (&$walk, &$lines): void {
-        if (!is_array($node)) {
-            return;
-        }
-        if (isset($node['Node Type'])) {
-            $lines[] = str_repeat('  ', $depth) . $node['Node Type']
-                . (isset($node['Relation Name']) ? ' on ' . $node['Relation Name'] : '')
-                . (isset($node['Index Name']) ? ' using ' . $node['Index Name'] : '')
-                . sprintf(' rows=%s time=%.2fms', $node['Actual Rows'] ?? '?', $node['Actual Total Time'] ?? 0)
-                . (isset($node['Shared Hit Blocks'])
-                    ? ' hit=' . $node['Shared Hit Blocks'] . ' read=' . $node['Shared Read Blocks'] : '');
-            $depth++;
-        } else if (isset($node['table_name'])) {
-            $lines[] = str_repeat('  ', $depth) . 'table ' . $node['table_name'] . ' access=' . ($node['access_type'] ?? '?')
-                . ' key=' . ($node['key'] ?? 'none') . ' r_rows=' . ($node['r_rows'] ?? '?')
-                . sprintf(' time=%.2fms', $node['r_table_time_ms'] ?? $node['r_total_time_ms'] ?? 0);
-        }
-        foreach ($node as $child) {
-            $walk($child, $depth);
-        }
-    };
-    $walk(json_decode((string) $raw, true), 0);
-    return $lines;
-}
-
 $two = static fn(int $i): string => chr(97 + intdiv($i, 26) % 26) . chr(97 + $i % 26);
 $letters = ['ä', 'é', 'ø', 'ñ', 'ş', 'ж', 'ю', 'ő', 'ł', 'å'];
 $symbols = str_split('abcdefghijklmnopqrstuvwxyz0123456789');
@@ -255,7 +211,7 @@ foreach (array_map('intval', explode(',', $options['sizes'])) as $size) {
     if (!$options['noplan']) {
         $chunk = array_slice(prompt_text_guard::candidates($texts['distinct']), 0, prompt_text_guard::CHUNK);
         [$sql, $params] = prompt_text_guard::name_query(prompt_text_guard::enrol_ids([(int) $course->id]), $chunk);
-        $plan = bench_names_plan($sql, $params);
+        $plan = sideline_bench_plan($sql, $params);
         $report['plans'][$size] = ['phrases' => count($chunk), 'plan' => $plan];
         echo "Plan of the name query, $size enrolments; before this run the site had $siteusers users and $siteenrolments"
             . " enrolments; "

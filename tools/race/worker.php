@@ -32,7 +32,7 @@ require_once(__DIR__ . '/slow_text_generator.php');
 require_once(__DIR__ . '/slow_ai_manager.php');
 
 [$options] = cli_get_params(['action' => '', 'start' => 0, 'delay' => 0, 'instance' => 0, 'user' => 0, 'slot' => 0,
-    'signal' => '', 'waitfor' => '']);
+    'signal' => '', 'waitfor' => '', 'fail' => '']);
 
 // All processes start together: the race is real, not sequential.
 while (microtime(true) < (float) $options['start']) {
@@ -74,6 +74,7 @@ switch ($options['action']) {
         \core\session\manager::set_user($user);
         $manager = new \mod_sideline\tools\slow_ai_manager($DB);
         $manager->signal = (string) $options['signal'];
+        $manager->fail = (string) $options['fail'];
         \core\di::set(\core_ai\manager::class, $manager);
         [$course, $cm] = get_course_and_cm_from_instance($sideline->id, 'sideline');
         $service = new \mod_sideline\local\service\commentary_service(

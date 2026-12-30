@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.6 (beta)
+
+Nacharbeit zum Re-Audit von 0.4.5 (#32, #33). Version `2026111101`, kein Upgrade-Schritt. Nachweise: `docs/ISSUE_NACHWEISE_0.4.6.md`.
+
+* **Keine Zuordnung nach einem fehlgeschlagenen KI-Aufruf (#32):** Warf der Anbieter eine Ausnahme, registrierte der Kern für den Coach nichts. Hatte ein anderes Plugin im selben Moment denselben Prompt für dieselbe Person gesendet, war dessen Eintrag der einzige Treffer und wurde dem Coach zugeordnet, ein Widerruf hätte ihn geleert. Jetzt wird nur nach einer erfolgreichen Antwort zugeordnet, nur ein erfolgreicher Eintrag mit genau diesem Prompt und dieser Antwort-ID, und nur, wenn er eindeutig ist. Nach Ausnahme, Fehlantwort oder ohne Anbieter wird nichts zugeordnet; die Einträge fehlgeschlagener eigener Aufrufe bleiben wie fremde im Kern (Datenschutzanfrage der Person). Deterministischer Test mit genau einem fremden Treffer, Wettlauf 5b mit echten Prozessen.
+* **Einträge ohne Instanz aus Releases vor 0.4.3 (#33):** neue Klasse `legacy_ai_entries`.
+  * Erkannt wird nur die vollständige feste Form der Prompts des Plugins (ganzer Regelblock, Abschnitte, JSON mit Personentoken, ganze Ausgabeanweisung), im Nutzerkontext genau der Person, vor dem Upgrade auf 0.4.3, ohne Herkunftssatz. Ein fremdes Plugin mit den bisherigen Merkmalen („respond with JSON only“, „FACTS:“) wird nicht mehr erfasst. Dieselbe strengere Form gilt für die Zuordnung von Einträgen vor 0.4.1 im Upgrade.
+  * Die operative Prüfung zählt in der Datenbank, in Fenstern von 10 000 Register-IDs und mit Zeitbudget (`--budget`), ohne einen Prompt in PHP zu lesen; Datenbankfehler und unvollständige Zählung ergeben WARN.
+  * Leeren nur nach Sichtung: `--list-unattributed` (ohne Inhalte, mit Bestätigungscode), dann `--empty-unattributed --confirm=<code>` für genau diese Menge. Ohne Code oder bei geänderter Menge wird nichts geleert.
+  * Messung mit 0, 10 000 und 1 000 000 Einträgen auf PostgreSQL und MariaDB: `tools/bench_legacy_ai.php`, neuer Schritt in `bench.yml`.
+* **CI-Schritt der Adapter lief leer:** „PHPUnit tests of the adapters“ rief `moodle-plugin-ci phpunit --testsuite slcmod_…` auf. Diese Suiten stehen aber nur in Moodles Haupt-`phpunit.xml`, nicht in der von `mod_sideline`; PHPUnit meldete „No tests executed!“ mit Exit 0. Der Schritt ruft jetzt PHPUnit mit der Haupt-Konfiguration auf und schlägt fehl, wenn eine Suite keinen Test ausführt (lokal ebenso in `tools/ci-local/ci.sh`). Kein neuer Job, keine neue Abhängigkeit. Die drei Tests der Adapter liefen bisher nur lokal in der Coverage-Messung.
+* `tools/bench_lib.php`: gemeinsame Ausgabe des Ausführungsplans für `bench_names.php` und `bench_legacy_ai.php` (sonst meldet `phpcpd` eine Dublette); auf MariaDB werden Bedingungen mit unmaskierten Literalen vor dem JSON-Parsen entfernt.
+* Upgrade-Prüfung: Der Seed schreibt den KI-Eintrag in der vollständigen Form und zusätzlich Einträge eines fremden Plugins mit den alten Merkmalen; geprüft wird, dass nur der eigene zugeordnet beziehungsweise (0.4.1) gelistet und nach Bestätigung geleert wird.
+
 ## 0.4.5 (beta)
 
 Behebt den roten Schritt des Laufs 116338059388 von `bench.yml` auf 0.4.4. Version `2026111100`, kein Upgrade-Schritt. Nachweise: `docs/ISSUE_NACHWEISE_0.4.5.md`.

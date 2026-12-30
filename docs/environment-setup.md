@@ -154,8 +154,8 @@ Schritte und Optionen sind die aus `.github/workflows/moodle-plugin-ci-main.yml`
 - `validate`, `savepoints`, `mustache`;
 - `grunt --max-lint-warnings 0`;
 - `phpunit --fail-on-warning --fail-on-skipped --fail-on-incomplete` (ein übersprungener Test ist ein Fehler);
-- `adapters`: dieselbe PHPUnit-Prüfung für `slcmod_assign_testsuite` und `slcmod_quiz_testsuite`;
-- `race`: installiert die Hauptseite (`admin/cli/install_database.php`) und startet `tools/race/run.php`, echte Parallelprozesse für KI-Kontingent, Widerruf und Invalidierung (Issues #3, #8) sowie, ab 0.4.3, Privacy-Löschung während und nach einer Erzeugung durch den KI-Kern (`slow_ai_manager`, nur der Netzaufruf des Anbieters ist ersetzt; #28);
+- `adapters`: dieselbe PHPUnit-Prüfung für `slcmod_assign_testsuite` und `slcmod_quiz_testsuite`, ab 0.4.6 mit Moodles Haupt-`phpunit.xml` (in der von `mod_sideline` stehen diese Suiten nicht; bis 0.4.5 lief der Schritt deshalb ohne Test durch) und mit Fehler, wenn eine Suite keinen Test ausführt;
+- `race`: installiert die Hauptseite (`admin/cli/install_database.php`) und startet `tools/race/run.php`, echte Parallelprozesse für KI-Kontingent, Widerruf und Invalidierung (Issues #3, #8) sowie, ab 0.4.3, Privacy-Löschung während und nach einer Erzeugung durch den KI-Kern (`slow_ai_manager`, nur der Netzaufruf des Anbieters ist ersetzt; #28) sowie, ab 0.4.6, derselbe Prompt eines anderen Plugins während einer fehlschlagenden Erzeugung (Ausnahme und Fehlantwort, #32);
 - `behat --profile chrome --tags "@mod_sideline&&~@broken"`.
 
 Dazu kommen zwei weitere Jobs des Workflows:
@@ -249,7 +249,7 @@ Reihenfolge, ohne Ausnahme:
 2. `docs/CHANGELOG.md` ergänzen. Entfernte oder verschobene Dateien in `db/removed_files.txt` eintragen.
 3. ZIP bauen: volle Codebase ohne `.git`, `node_modules`, `test-results`, `playwright-report`. Name `<Plugintyp>_<Pluginname>-<Versionsnummer>.zip`, also `mod_sideline-2026110900.zip` (ab 0.4.3; vorher `mod_sideline-<release>.zip`), Wurzelordner `sideline/`. Die Versionsnummer ist Datum plus laufende Nummer (`JJJJMMTTNN`).
 4. ZIP in ein leeres Verzeichnis entpacken und daraus mit `checkout.sh` den GitHub-Checkout bauen (Abschnitt 4.2). Meldet `checkout.sh` eine ignorierte Datei, ist `.gitignore` zu korrigieren.
-5. Auf diesem Checkout: die Matrix aus Abschnitt 4.3, `js-checks.sh` mit leerem `MPCI`, `upgrade.sh` mit den acht Zellen des Upgrade-Jobs, `playwright.sh` auf 4.5 und 5.3. Bei Änderungen an Namensprüfung, Import oder Gruppenpfad zusätzlich `tools/bench_names.php` (auch mit `--siteusers=1000000`, gibt den Ausführungsplan aus), `tools/bench_import.php`, `tools/bench_groups.php` (auch mit `--events=viewed,active,completed,passed,improved`) auf PostgreSQL und MariaDB (Workflow `bench.yml`). Nach dem Upgrade einer Website: `php mod/sideline/cli/privacy_check.php`.
+5. Auf diesem Checkout: die Matrix aus Abschnitt 4.3, `js-checks.sh` mit leerem `MPCI`, `upgrade.sh` mit den acht Zellen des Upgrade-Jobs, `playwright.sh` auf 4.5 und 5.3. Bei Änderungen an Namensprüfung, Import oder Gruppenpfad zusätzlich `tools/bench_names.php` (auch mit `--siteusers=1000000`, gibt den Ausführungsplan aus), `tools/bench_import.php`, `tools/bench_groups.php` (auch mit `--events=viewed,active,completed,passed,improved`) auf PostgreSQL und MariaDB (Workflow `bench.yml`); bei Änderungen an der Suche nach KI-Einträgen ohne Instanz `tools/bench_legacy_ai.php` (0, 10 000 und 1 000 000 Einträge, gibt den Plan aus). Nach dem Upgrade einer Website: `php mod/sideline/cli/privacy_check.php`.
 6. Zusätzlich: die Stale-Files-Liste (kein Pfad aus `db/removed_files.txt` existiert).
 7. Erst wenn alles grün ist, wird ausgeliefert.
 
@@ -289,6 +289,6 @@ Reihenfolge, ohne Ausnahme:
 
 ## 10. Verifikationsstand
 
-Stand 11.11.2026, Version 0.4.5 (`2026111100`): siehe `docs/ISSUE_NACHWEISE_0.4.5.md`, Abschnitt 5, und `docs/ISSUE_NACHWEISE_0.4.3.md`. Alle Läufe dort liefen auf dem GitHub-Checkout (`checkout.sh`) des entpackten Auslieferungs-ZIP.
+Stand 11.11.2026, Version 0.4.6 (`2026111101`): siehe `docs/ISSUE_NACHWEISE_0.4.6.md` und `docs/ISSUE_NACHWEISE_0.4.3.md`. Alle Läufe dort liefen auf dem GitHub-Checkout (`checkout.sh`) des entpackten Auslieferungs-ZIP.
 
 Nicht lokal nachgebildet: der Selenium-Container (stattdessen ChromeDriver mit demselben Chromium, Profil `chrome`) und die GitHub-Dienste für PostgreSQL und MariaDB (stattdessen lokale Server derselben Hauptversionen).

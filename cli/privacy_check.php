@@ -18,13 +18,19 @@
  * Operational privacy check of the Sideline coach on the target system (issue #14, docs/privacy/DATENSCHUTZ.md).
  *
  * Prints what the plugin keeps, for how long, and whether retention and deletion work: counts, settings and paths,
- * never content (to recognise entries of 0.4.1 it reads the prompts of AI entries from before the upgrade to 0.4.3).
- * Exits 1 when a check fails, so it can run from a monitoring job.
+ * never content. Exits 1 when a check fails, so it can run from a monitoring job.
  *
- * Usage: php mod/sideline/cli/privacy_check.php [--empty-unattributed] [--now=<unix time>]
+ * Usage: php mod/sideline/cli/privacy_check.php [--now=<unix time>] [--budget=<seconds>]
+ *        php mod/sideline/cli/privacy_check.php --list-unattributed [--limit=<n>]
+ *        php mod/sideline/cli/privacy_check.php --empty-unattributed --confirm=<code> [--limit=<n>]
  *
- * --empty-unattributed  Empty the prompts and answers that 0.4.1 left in the AI subsystem without an instance
- *                       (a withdrawal cannot reach them); the decision is the controller's, see DATENSCHUTZ.md.
+ * --budget              Seconds the count of AI entries without an instance may take (default 60).
+ * --list-unattributed   List the AI entries that releases before 0.4.3 left in users' contexts without an instance
+ *                       (a withdrawal cannot reach them): register id, user id, time, kind and length, never content;
+ *                       at most --limit (default 1000), with the code that confirms exactly this set.
+ * --empty-unattributed  Empty exactly the listed set: requires --confirm with the code of the listing and the same
+ *                       --limit. Nothing is emptied when the set changed. The decision is the controller's (D3d in
+ *                       docs/privacy/ENTSCHEIDUNGEN.md); repeat list and empty for further sets.
  *
  * @package    mod_sideline
  * @copyright  2026 Ralf Erlebach
@@ -36,30 +42,60 @@ define('CLI_SCRIPT', true);
 require(__DIR__ . '/../../../config.php');
 require_once($CFG->libdir . '/clilib.php');
 
-use mod_sideline\local\ai\ai_records;
+use mod_sideline\local\ai\legacy_ai_entries;
 use mod_sideline\local\privacy\operational_check;
 
 [$options, $unrecognised] = cli_get_params(
-    ['empty-unattributed' => false, 'now' => 0, 'help' => false],
+    ['empty-unattributed' => false, 'list-unattributed' => false, 'confirm' => '', 'limit' => legacy_ai_entries::DEFAULT_LIMIT,
+        'budget' => legacy_ai_entries::DEFAULT_BUDGET, 'now' => 0, 'help' => false],
     ['h' => 'help']
 );
 if ($unrecognised) {
     cli_error(get_string('cliunknowoption', 'admin', implode(PHP_EOL . '  ', $unrecognised)));
 }
+$usage = 'php mod/sideline/cli/privacy_check.php [--now=<unix time>] [--budget=<seconds>]' . PHP_EOL
+    . 'php mod/sideline/cli/privacy_check.php --list-unattributed [--limit=<n>]' . PHP_EOL
+    . 'php mod/sideline/cli/privacy_check.php --empty-unattributed --confirm=<code> [--limit=<n>]' . PHP_EOL;
 if ($options['help']) {
-    echo get_string('cli_privacy_check', 'mod_sideline') . PHP_EOL
-        . 'php mod/sideline/cli/privacy_check.php [--empty-unattributed] [--now=<unix time>]' . PHP_EOL;
+    echo get_string('cli_privacy_check', 'mod_sideline') . PHP_EOL . $usage;
+    exit(0);
+}
+$limit = max(1, (int) $options['limit']);
+
+if ($options['list-unattributed']) {
+    $entries = legacy_ai_entries::candidates($limit);
+    foreach ($entries as $entry) {
+        printf(
+            '%d user %d %s %s %d characters' . PHP_EOL,
+            $entry->registerid,
+            $entry->userid,
+            gmdate('Y-m-d\TH:i:s\Z', $entry->timecreated),
+            $entry->kind,
+            $entry->length
+        );
+    }
+    echo count($entries) . ' entries without an instance listed (at most ' . $limit . ')' . PHP_EOL;
+    if ($entries) {
+        echo 'to empty exactly these: php mod/sideline/cli/privacy_check.php --empty-unattributed --confirm='
+            . legacy_ai_entries::code(array_keys($entries)) . ' --limit=' . $limit . PHP_EOL;
+    }
     exit(0);
 }
 
 if ($options['empty-unattributed']) {
-    $emptied = ai_records::forget_unattributed();
-    echo "emptied $emptied entries of 0.4.1 without an instance" . PHP_EOL;
+    if ((string) $options['confirm'] === '') {
+        cli_error('--empty-unattributed needs --confirm=<code>: list the entries with --list-unattributed first.', 2);
+    }
+    $emptied = legacy_ai_entries::empty_confirmed((string) $options['confirm'], $limit);
+    if ($emptied === null) {
+        cli_error('The entries are no longer the listed set: nothing was emptied. List them again.', 2);
+    }
+    echo "emptied $emptied entries without an instance" . PHP_EOL;
 }
 
 $now = (int) $options['now'] ?: time();
 $failed = false;
-foreach (operational_check::run($now) as [$name, $result, $detail]) {
+foreach (operational_check::run($now, max(1, (int) $options['budget'])) as [$name, $result, $detail]) {
     printf('%-5s %-28s %s' . PHP_EOL, strtoupper($result), $name, $detail);
     $failed = $failed || $result === operational_check::FAIL;
 }

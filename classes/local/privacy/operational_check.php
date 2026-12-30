@@ -16,7 +16,7 @@
 
 namespace mod_sideline\local\privacy;
 
-use mod_sideline\local\ai\ai_records;
+use mod_sideline\local\ai\legacy_ai_entries;
 use mod_sideline\local\group\group_service;
 
 /**
@@ -24,8 +24,9 @@ use mod_sideline\local\group\group_service;
  *
  * Run by an administrator on the target system (cli/privacy_check.php), as part of the documented deletion and
  * access process (docs/privacy/DATENSCHUTZ.md, section 7). Every check gives ok, warn or fail with the numbers.
- * Its output holds counts, settings and paths, never content. To recognise entries of 0.4.1 without an instance
- * it reads the prompts of AI entries made before the upgrade to 0.4.3 (ai_records::unattributed()).
+ * Its output holds counts, settings and paths, never content. Entries of releases before 0.4.3 without an instance
+ * are counted in the database, in bounded windows and within a time budget (legacy_ai_entries::count()); no prompt is
+ * read into PHP for it.
  *
  * @package    mod_sideline
  * @copyright  2026 Ralf Erlebach
@@ -46,13 +47,14 @@ class operational_check {
      * Run every check.
      *
      * @param int $now Current time.
+     * @param int $budget Seconds the count of entries without an instance may take.
      * @return array[] List of [name, result, detail].
      */
-    public static function run(int $now): array {
+    public static function run(int $now, int $budget = legacy_ai_entries::DEFAULT_BUDGET): array {
         return [
             self::retention_settings(),
             self::ai_entries($now),
-            self::unattributed_ai_entries(),
+            self::unattributed_ai_entries($budget),
             self::ai_providers(),
             self::day_counts($now),
             self::caches(),
@@ -106,14 +108,26 @@ class operational_check {
     }
 
     /**
-     * Entries of 0.4.1 that belong to no instance and that only the administrator can empty.
+     * Entries of releases before 0.4.3 that belong to no instance and that only the administrator can empty.
      *
+     * @param int $budget Seconds the count may take.
      * @return array
      */
-    private static function unattributed_ai_entries(): array {
-        $count = count(ai_records::unattributed());
-        return ['ai entries without instance', $count ? self::WARN : self::OK, $count
-            ? "$count entries of 0.4.1 in users' contexts; a withdrawal cannot reach them; empty them with --empty-unattributed"
+    private static function unattributed_ai_entries(int $budget): array {
+        $name = 'ai entries without instance';
+        try {
+            $count = legacy_ai_entries::count($budget);
+        } catch (\dml_exception $e) {
+            return [$name, self::WARN, 'could not be counted (' . get_class($e) . '); run the check again'];
+        }
+        $found = $count['count'];
+        if (!$count['complete']) {
+            return [$name, self::WARN, "at least $found; the count stopped after $budget s at register id "
+                . "{$count['lastid']} of {$count['maxid']}; run again with a larger --budget"];
+        }
+        return [$name, $found ? self::WARN : self::OK, $found
+            ? "$found entries of releases before 0.4.3 in users' contexts; a withdrawal cannot reach them; "
+                . 'list them with --list-unattributed, empty them with --empty-unattributed --confirm=<code>'
             : 'none'];
     }
 

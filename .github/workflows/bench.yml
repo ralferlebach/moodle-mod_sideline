@@ -1,11 +1,13 @@
-name: Benchmarks (name check, import, group path)
+name: Benchmarks (name check, import, group path, AI history)
 
 # Measured profiles on PostgreSQL and MariaDB (issues #24 and #26). Manual only, like the load test:
 # it builds a fresh Moodle per database, installs the plugin and runs
 #   tools/bench_names.php   name check of free text: queries, p50/p95/p99, CPU, peak memory, 100 to 20000 enrolments;
 #   tools/bench_import.php  configuration import with worst-case files of 512 KiB: decode, preview, apply;
 #   tools/bench_groups.php  group statements: queries and time for 100 to 5000 people and up to 200 groups, with
-#                           completions only and with all five event types (issue #6).
+#                           completions only and with all five event types (issue #6);
+#   tools/bench_legacy_ai.php AI entries of releases before 0.4.3 without an instance (issue #33): count, listing and
+#                           emptying in AI histories of 0, 10 000 and 1 000 000 entries, with plan and peak memory.
 # The name check runs twice: on the bare site, and with a million further users enrolled in other courses, where the
 # execution plan shows whether the cost grows with the site or with the course.
 # The JSON reports are uploaded. The run is a measurement for the documentation, not a precondition of anything.
@@ -115,6 +117,13 @@ jobs:
           web='${{ steps.install.outputs.web }}'
           php "$web/mod/sideline/tools/bench_groups.php"
           php "$web/mod/sideline/tools/bench_groups.php" --events=viewed,active,completed,passed,improved
+
+      - name: AI entries without an instance in a history of a million entries
+        if: ${{ always() }}
+        run: |
+          web='${{ steps.install.outputs.web }}'
+          php "$web/mod/sideline/tools/bench_legacy_ai.php" --sizes=0,10000,1000000 \
+            --json="$GITHUB_WORKSPACE/bench-legacy-ai-${{ matrix.database }}.json"
 
       - name: Upload the reports
         if: ${{ always() }}

@@ -138,10 +138,24 @@ $check('stopped sharing removes the day count', !$DB->record_exists('sideline_da
 $sidelineprompt = $DB->get_record_select(
     'ai_action_generate_text',
     $DB->sql_like('prompt', '?'),
-    ['Sideline prompt of the old release.%'],
+    ['%Seed persona of the old release.%'],
     '*',
     MUST_EXIST
 );
+$check('the seed\'s prompt has the complete form of the plugin\'s prompts', \mod_sideline\local\ai\legacy_ai_entries::kind(
+    (string) $sidelineprompt->prompt
+) === 'generation');
+$markersprompts = $DB->get_records_select(
+    'ai_action_generate_text',
+    $DB->sql_like('prompt', '?'),
+    ['Prompt of another plugin with markers.%']
+);
+$markersregisters = array_map('intval', $DB->get_fieldset_select(
+    'ai_action_register',
+    'id',
+    'actionname = ? AND actionid IN (' . implode(',', array_map('intval', array_keys($markersprompts)) ?: [0]) . ')',
+    ['generate_text']
+));
 $editorprompt = $DB->get_record_select(
     'ai_action_generate_text',
     $DB->sql_compare_text('prompt') . ' = ?',
@@ -169,6 +183,10 @@ $check(
     $is041 ? 'AI entry of 0.4.1 in the user context stays unattributed' : 'AI entry in the activity context attributed',
     in_array($sidelineregister, array_map('intval', $attributed), true) === !$is041
 );
+$check(
+    'AI entries of another plugin with the markers never attributed',
+    count($markersregisters) === 2 && !array_intersect($markersregisters, array_map('intval', $attributed))
+);
 \mod_sideline\local\consent\consent_manager::forget_generated((int) $sideline->id, (int) $student->id);
 $check(
     'withdrawal keeps the AI entry of the editor',
@@ -184,6 +202,30 @@ $check(
     $is041 ? 'withdrawal leaves the unattributed entry of 0.4.1 (documented)' : 'withdrawal empties the attributed AI entry',
     ($DB->get_field('ai_action_generate_text', 'generatedcontent', ['id' => $sidelineprompt->id]) === '') === !$is041
 );
+// Entries without an instance (#33): only the seed's entry of 0.4.1, never the ones with the markers; emptied only as
+// the confirmed set, and a second run finds nothing.
+$legacy = \mod_sideline\local\ai\legacy_ai_entries::candidates();
+$check(
+    'entries without an instance: ' . ($is041 ? 'the entry of 0.4.1 is listed' : 'none listed'),
+    array_keys($legacy) === ($is041 ? [$sidelineregister] : [])
+        && \mod_sideline\local\ai\legacy_ai_entries::count()['count'] === count($legacy)
+);
+if ($is041) {
+    $check('a wrong confirmation code empties nothing', \mod_sideline\local\ai\legacy_ai_entries::empty_confirmed('x') === null
+        && $DB->get_field('ai_action_generate_text', 'generatedcontent', ['id' => $sidelineprompt->id]) !== '');
+    $code = \mod_sideline\local\ai\legacy_ai_entries::code(array_keys($legacy));
+    $check(
+        'the confirmed set is emptied, the entries with the markers are kept, a second run finds nothing',
+        \mod_sideline\local\ai\legacy_ai_entries::empty_confirmed($code) === 1
+            && $DB->get_field('ai_action_generate_text', 'generatedcontent', ['id' => $sidelineprompt->id]) === ''
+            && count(array_filter(array_keys($markersprompts), static fn($id) => $DB->get_field(
+                'ai_action_generate_text',
+                'generatedcontent',
+                ['id' => $id]
+            ) !== '')) === 2
+            && \mod_sideline\local\ai\legacy_ai_entries::candidates() === []
+    );
+}
 
 $result = (new \mod_sideline\local\service\commentary_service())->get(
     $sideline,

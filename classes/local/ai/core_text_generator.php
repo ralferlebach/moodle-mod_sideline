@@ -88,10 +88,11 @@ class core_text_generator implements text_generator {
             try {
                 $response = \core\di::get(manager::class)->process_action($action);
             } finally {
-                // Also a failed call leaves its prompt with the subsystem. The provider's answer id tells this call
-                // apart from a call of another plugin with the same prompt in the same moment.
-                if ($sidelineid) {
-                    $answerid = $response && $response->get_success() ? ($response->get_response_data()['id'] ?? null) : null;
+                // Only a successful answer proves that the subsystem registered this call: core stores the entry of
+                // a provider before it returns the provider's answer. Without one (an exception, a failed answer, no
+                // provider at all) the own entry may be missing while one of another plugin with the same prompt is
+                // there, so nothing is attributed (fail-closed, #32).
+                if ($sidelineid && $response && $response->get_success()) {
                     ai_records::attribute(
                         $sidelineid,
                         $userid,
@@ -99,7 +100,7 @@ class core_text_generator implements text_generator {
                         $after,
                         $prompt,
                         time(),
-                        $answerid === null ? null : (string) $answerid
+                        (string) ($response->get_response_data()['id'] ?? '')
                     );
                 }
             }
