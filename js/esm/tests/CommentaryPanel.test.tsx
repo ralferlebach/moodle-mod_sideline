@@ -337,12 +337,13 @@ describe('CommentaryPanel', () => {
         }, [{key: 's', text: 'DATA', actionlabel: '', actionurl: ''}]));
         const container = await renderPanel();
         const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-        const allowed = /^(«[a-zA-Z]+»|DATA|MIN|MAX|A|B|How is it going\?|[0-9]+|:|–|\s|«[a-zA-Z]+» [0-9]+)*$/;
+        // Each text consists of these tokens only; one pass over them, no nested repetition (CodeQL js/redos).
+        const allowed = /«[a-zA-Z]+»|DATA|MIN|MAX|How is it going\?|[0-9]+|[AB:–\s]/g;
         let node = walker.nextNode();
         while (node) {
             const text = (node.textContent ?? '').trim();
             if (text !== '') {
-                expect(text).toMatch(allowed);
+                expect(text.replace(allowed, '')).toBe('');
             }
             node = walker.nextNode();
         }

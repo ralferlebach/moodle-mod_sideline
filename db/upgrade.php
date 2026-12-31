@@ -206,6 +206,26 @@ function xmldb_sideline_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026110900, 'sideline');
     }
 
+    // 0.4.7 (#35): the records of origin that the upgrade from a release before 0.4.1 made from the prompt's form
+    // alone (step 2026110302) are marked as such. Their origin is not established: another placement in the
+    // activity's context may have sent a prompt of exactly that form. No withdrawal, retention or deletion of the
+    // instance empties them any more; the administrator decides with cli/privacy_check.php (D3d). Sites that ran
+    // step 2026110302 earlier are covered the same way: since 0.4.1 every call records its origin in the user
+    // context, so a record of an entry in an activity's context can only come from that step.
+    if ($oldversion < 2026123100) {
+        $table = new xmldb_table('sideline_aicall');
+        $field = new xmldb_field('origin', XMLDB_TYPE_CHAR, '10', null, XMLDB_NOTNULL, null, 'call', 'timecreated');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $index = new xmldb_index('origin', XMLDB_INDEX_NOTUNIQUE, ['origin']);
+        if (!$dbman->index_exists($table, $index)) {
+            $dbman->add_index($table, $index);
+        }
+        mod_sideline_upgrade_mark_legacy_origins();
+        upgrade_mod_savepoint(true, 2026123100, 'sideline');
+    }
+
     return true;
 }
 
@@ -244,6 +264,10 @@ function mod_sideline_upgrade_report_legacy_sources(): void {
  * also where other placements register calls (for example the AI features of the text editor while a teacher
  * edits the activity), and those are not the instance's to empty. 0.4.1 registered calls in the learner's user
  * context, where the instance cannot be told apart any more; those stay unattributed.
+ *
+ * The form alone does not establish the origin: a prompt of exactly that form from another placement would be
+ * taken as well. Step 2026123100 therefore marks these records as "legacy" (#35), and only the administrator
+ * empties such entries (cli/privacy_check.php, D3d).
  */
 function mod_sideline_upgrade_attribute_ai_calls(): void {
     global $DB;
@@ -262,13 +286,52 @@ function mod_sideline_upgrade_attribute_ai_calls(): void {
             AND NOT EXISTS (SELECT 1 FROM {sideline_aicall} a WHERE a.actionid = r.id)",
         ['level' => CONTEXT_MODULE, 'module' => 'sideline', 'action' => 'generate_text']
     );
+    // The field "origin" exists only from step 2026123100 on, which marks these records then.
+    $origin = $DB->get_manager()->field_exists('sideline_aicall', 'origin') ? ['origin' => 'legacy'] : [];
     foreach ($rs as $row) {
         if (\mod_sideline\local\ai\ai_records::is_plugin_prompt((string) $row->prompt)) {
-            $DB->insert_record('sideline_aicall', (object) ['sidelineid' => $row->instance, 'userid' => $row->userid,
-                'actionid' => $row->id, 'timecreated' => $row->timecreated], false);
+            $DB->insert_record('sideline_aicall', (object) (['sidelineid' => $row->instance, 'userid' => $row->userid,
+                'actionid' => $row->id, 'timecreated' => $row->timecreated] + $origin), false);
         }
     }
     $rs->close();
+}
+
+/**
+ * Mark the records of origin of entries in an activity's context as not established (#35).
+ *
+ * Only step 2026110302 wrote such records (mod_sideline_upgrade_attribute_ai_calls()), from the form of the prompt;
+ * every call since 0.4.1 is registered in the learner's user context and records its origin from its answer.
+ *
+ * @return int Number of marked records.
+ */
+function mod_sideline_upgrade_mark_legacy_origins(): int {
+    global $DB;
+
+    if (!$DB->get_manager()->table_exists('ai_action_register')) {
+        return 0;
+    }
+    $ids = $DB->get_fieldset_sql(
+        "SELECT a.id
+           FROM {sideline_aicall} a
+           JOIN {ai_action_register} r ON r.id = a.actionid
+           JOIN {context} ctx ON ctx.id = r.contextid
+          WHERE ctx.contextlevel = :level AND a.origin <> :legacy",
+        ['level' => CONTEXT_MODULE, 'legacy' => 'legacy']
+    );
+    foreach (array_chunk($ids, 1000) as $chunk) {
+        [$insql, $params] = $DB->get_in_or_equal($chunk);
+        $DB->set_field_select('sideline_aicall', 'origin', 'legacy', "id $insql", $params);
+    }
+    if ($ids) {
+        upgrade_log(
+            UPGRADE_LOG_NOTICE,
+            'mod_sideline',
+            'Records of origin of AI entries made before 0.4.1 marked as not established',
+            count($ids) . ' entries; see cli/privacy_check.php --list-unattributed',
+        );
+    }
+    return count($ids);
 }
 
 /**

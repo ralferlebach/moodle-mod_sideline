@@ -14,14 +14,21 @@ Werkzeuge, Pipelines und Testinfrastruktur. Fachliche Dokumentation: `DOCUMENTAT
 - `cli/privacy_check.php`: operative Datenschutzprüfung auf dem Zielsystem (#14), auch für die Administration; siehe `docs/privacy/DATENSCHUTZ.md`, Abschnitt 7.
 - `tools/ci/upgrade_seed.php`, `tools/ci/upgrade_verify.php`: Daten eines älteren Releases anlegen und nach dem Upgrade prüfen, abhängig vom Ausgangsrelease (CI-Job „upgrade“).
 - `tools/ci-local/`: moodle-plugin-ci lokal mit denselben Schritten wie die CI (`setup.sh`, `ci.sh`), der GitHub-Checkout (`checkout.sh`), die Frontend-Prüfungen (`js-checks.sh`, Werkzeugkette in `jest-amd/`), der Upgrade-Job (`upgrade.sh`) und der Playwright-Workflow (`playwright.sh`). Immer mit `bash` aufrufen. Pflicht vor jeder Auslieferung, siehe `environment-setup.md`.
+- `tools/ci/adapter_suites.sh`: PHPUnit-Suiten der Adapter mit Moodles Haupt-Konfiguration; jede Suite läuft auch nach einem Fehler, FAIL bei Exit ≠ 0 oder ohne ausgeführten Test (#34). Main, Dev und `ci.sh`.
+- `tools/ci/npm_audit.sh`: `npm audit` aller Lockfiles der Werkzeugketten, alle und Produktionsabhängigkeiten; FAIL bei jedem Advisory, fehlendem Lockfile, leerem Scan; prüft, dass das Paket kein `package.json` enthält (#38).
+- `tools/ci/static_rules.sh` mit `.semgrep/sideline.yml`: zehn Regeln für Eingaben, SQL, Ausgabe, Includes, Weiterleitungen, Codeausführung, `unserialize`, rohe HTTP-Aufrufe und HTML-Injektion im JavaScript; Selbsttest mit `tools/ci/static_rules_fixtures/` (jede Regel muss anschlagen), gescannte Dateien gleich erwartete (#38). Semgrep-Version fest im Skript.
+- `tools/ci/workflow_lint.sh`: actionlint und shellcheck in fester Version mit Prüfsumme über alle Workflows (#38).
+- `.github/codeql/codeql-config.yml`, `tools/ci/codeql_check.py`, `tools/ci-local/codeql.sh`: CodeQL für JavaScript/TypeScript und Actions, Bundle-Version fest; FAIL ohne SARIF, ohne extrahierte Dateien, ohne Regeln oder bei jedem Ergebnis (#38).
+- `tools/ci/release_docs_check.sh`: Betriebs- und Datenschutzhinweise im Release-Artefakt (README, CHANGES, Version, Verweise nur auf Dateien im Paket; #37).
+- `tools/ci-local/static_checks.sh <checkout> <logs>`: die vier Prüfungen ohne Moodle-Site, die Paketdokumentation und die Negativfälle der Adapter in einem Lauf, je Zeile Exit-Code, Laufzeit und Werkzeugversion.
 - `docs/privacy/`: Datenregister, KI-Protokolle, Betrieb und Löschprozess; Gruppenaggregate, Ereignismatrix und Restrisiken; Entscheidungsvorlagen (`ENTSCHEIDUNGEN.md`).
 - `docs/SPRACHMATRIX.md`, `docs/A11Y_SMOKE.md`, `docs/ABHAENGIGKEITEN.md`: Sprachunterstützung; Barrierefreiheit (automatisch und von Hand); Abhängigkeiten und Advisories.
-- `docs/ISSUE_NACHWEISE_0.4.0.md` bis `docs/ISSUE_NACHWEISE_0.4.3.md`: Nachweise je Issue.
+- `docs/ISSUE_NACHWEISE_0.4.0.md` bis `docs/ISSUE_NACHWEISE_0.4.7.md`: Nachweise je Issue.
 - `docs/security/REVIEW_0.4.1.md`: unabhängiges Security-/Privacy-Review.
 
 ## Pipelines (`.github/workflows/`)
-- `moodle-plugin-ci-dev.yml`: schnelle Rückmeldung auf dem Entwicklungszweig (Moodle 4.5 und 5.3).
-- `moodle-plugin-ci-main.yml`: volle Matrix Moodle 4.5 bis 5.3 mit PostgreSQL und MariaDB (mit Adapter-Suites, Races, Behat), Frontend-Job, Upgrade-Job von vier Ausgangsreleases in acht Zellen (mit Darüberkopieren ab 0.4.1), Release-Artefakt, Coverage-Untergrenze, veraltete Dateien; „CI complete“ fasst diese Jobs nur zusammen. Kein Release-Gate, kein Versionsgleichlauf.
+- `moodle-plugin-ci-dev.yml`: schnelle Rückmeldung auf dem Entwicklungszweig (Moodle 4.5 und 5.3), mit denselben Adapter-Suiten und denselben vier Prüfungen wie main; dort heißen die Jobs „Development: …“ (auch „Development: CI complete“), damit der Kopf-Commit eines Pull Requests nach `main` jeden der fünf Pflichtkontexte nur einmal trägt, aus Main.
+- `moodle-plugin-ci-main.yml`: volle Matrix Moodle 4.5 bis 5.3 mit PostgreSQL und MariaDB (mit Adapter-Suites, Races, Behat), Frontend-Job, Upgrade-Job von vier Ausgangsreleases in acht Zellen (mit Darüberkopieren ab 0.4.1), Release-Artefakt, Coverage-Untergrenze, veraltete Dateien; „CI complete“ fasst diese Jobs nur zusammen. Daneben vier eigenständige Prüfungen, die nicht in „CI complete“ eingehen: `npm audit`, `Static rules`, `CodeQL`, `Workflow lint` (#38; mit „CI complete“ die fünf erforderlichen Checks für `main`, im Ruleset einzutragen). Kein Release-Gate, kein Versionsgleichlauf. moodle-plugin-ci, Semgrep, CodeQL, actionlint, shellcheck und die Actions sind auf Versionen beziehungsweise Commits festgelegt.
 - `load-k6.yml`: HTTP-Lasttest mit k6, nur manuell (siehe `tests/load/README.md`).
 - `playwright.yml`: Browser-Journeys in Chromium, nur manuell, Moodle-Version wählbar (siehe `tests/playwright/README.md`).
 
@@ -52,6 +59,11 @@ Werkzeuge, Pipelines und Testinfrastruktur. Fachliche Dokumentation: `DOCUMENTAT
 - **MariaDB-Dienst-Container legen die Datenbank in `latin1` an** (11.4). Moodle verlangt `utf8mb4`; vor `install.php` umstellen (`bench.yml`). `moodle-plugin-ci install` legt die Datenbank selbst richtig an.
 - **Pläne hängen an Statistiken.** Dieselbe Abfrage lief lokal über den Index und auf GitHub als sequenzieller Scan über eine Million Einschreibungen (0.4.3), dann als Merge Join über alle Nutzenden (0.4.4). Wo ein Pfad begrenzt sein muss, die Begrenzung in die Struktur der Abfrage schreiben: IDs statt Join, skalare Unterabfrage statt Join, kein `LIMIT 1` (`record_exists_sql()`), wenn ein Treffer selten ist; der Planer setzt sonst auf einen frühen Treffer.
 - **Große Tabellen fremder Komponenten in Fenstern lesen.** Die Suche nach KI-Einträgen ohne Instanz (0.4.6, #33) liest das Register des KI-Kerns in Fenstern von Primärschlüssel-IDs. Ein Join auf `context` ließ MariaDB bei allen Nutzerkontexten beginnen (30 s statt 6 s bei einer Million Einträgen), und ein `NOT EXISTS` materialisiert MariaDB einmal je Abfrage über die ganze Tabelle. Abhilfe wie oben: skalare Unterabfrage statt Join, Unterabfrage auf das Fenster begrenzen. Mit `tools/bench_legacy_ai.php` messen, der Plan wird mit ausgegeben.
+
+- **`moodle-plugin-ci codechecker` ohne Pfad.** Ohne das Argument `plugin` bricht der Befehl mit „Not enough arguments (missing: "plugin")“ ab (Dev-Lauf 142943761900, #34). Alle Aufrufe nennen das Plugin-Verzeichnis.
+- **`$OUTPUT->single_button()` nimmt keine Attribute.** Das vierte Argument sind Formularoptionen; Attribute wie `aria-label` gehen nur über `new single_button(…, $attributes)` und `$OUTPUT->render()`.
+- **Textspalten nicht mit `=` vergleichen.** Moodle verbietet in `get_field()` und Verwandten Bedingungen auf TEXT-Spalten; `get_field_select()` mit `sql_compare_text()` verwenden (auch in Behat-Schritten).
+- **Zähler, die der Webserver schreibt, im Behat-Prozess aus der Datenbank lesen.** `get_config()` hält den Wert aus einer früheren Prüfung desselben Szenarios im statischen Cache.
 
 ## Voraussetzungen
 Moodle 4.5 bis 5.3, PHP 8.1 oder neuer, Node.js für Build, Jest und Playwright, k6 für den Lasttest.

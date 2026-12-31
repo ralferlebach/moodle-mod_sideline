@@ -39,23 +39,38 @@ Beide Panels laufen durch: React ab Moodle 5.3, AMD in 4.5 bis 5.2 (`tools/ci-lo
 
 Läufe: `tools/ci-local/playwright.sh MOODLE_503_STABLE 3 10` und `MOODLE_405_STABLE 3 10` am 10.11.2026 auf dem Checkout des Auslieferungs-ZIP, je drei volle Läufe mit 15/15 (lokal, Evidenzstufe C), auf GitHub mit dem manuellen Workflow `playwright.yml`.
 
-## 3. Was nur von Hand geprüft werden kann
+## 3. Was nur von Hand geprüft werden kann (#25, offen)
 
-Ein Screenreader, echter Browser-Zoom und die Wahrnehmung durch Menschen lassen sich nicht automatisieren. Der folgende Ablauf ist **vor einem produktiven Einsatz von Hand auszuführen**. Er ist für 0.4.3 noch **nicht** ausgeführt. Die Spalte „automatisch angenähert“ nennt, was Abschnitt 2 davon bereits abdeckt; sie ersetzt die Prüfung von Hand nicht.
+Ein Screenreader lässt sich nicht automatisieren. Nach dem Re-Audit vom 31.12.2026 bleibt einmalig der NVDA-Durchlauf offen; Zoom, RTL, schmale Ansichten, Reduced Motion und Forced Colors sind automatisiert abgenommen und werden nicht als Sonderpaket wiederholt, ein VoiceOver-Auftrag entfällt. Durchführung durch die Entwicklung oder eine qualifizierte Testperson in einer Testumgebung, nicht auf einem Produktivsystem.
 
-Umgebung: je einmal Moodle 5.3 (React-Panel) und Moodle 4.5 (AMD-Panel), Kurs aus `tests/playwright/seed.php`.
+Umgebung: Windows mit NVDA (aktuelle Version), Firefox und Chrome (aktuelle Versionen); Moodle 5.3 (React-Panel) und Moodle 4.5 (AMD-Panel), je mit dem Kurs aus `tests/playwright/seed.php` und dem Plugin in der geprüften Version.
 
-| Nr. | Schritt | Erwartung | automatisch angenähert | 5.3 | 4.5 |
-|---|---|---|---|---|---|
-| 1 | NVDA (aktuelle Version) mit Firefox und Chrome: Kursseite öffnen, mit `D` zu den Landmarken springen | Region „Sideline Learning Coach“ wird angesagt | Region und Name | ☐ | ☐ |
-| 2 | Einwilligungsfrage mit Pfeiltasten lesen, „I agree“ mit Enter | Frage vollständig vorgelesen; nach dem Klick wird der Kommentar angesagt (Live-Region), Fokus geht nicht verloren | Ansage und Fokus | ☐ | ☐ |
-| 3 | Kommentar mit Tippanimation | Der vollständige Text wird einmal vorgelesen, nicht Buchstabe für Buchstabe | voller Text einmal | ☐ | ☐ |
-| 4 | Frage mit Mehrfachauswahl: Checkboxen mit Leertaste, Hinweis „Select 1 to 2 options.“ | Hinweis wird mit der Gruppe angesagt; beim Überschreiten des Maximums ist „Answer“ als nicht verfügbar angesagt | Hinweis (axe), Schaltfläche deaktiviert | ☐ | ☐ |
-| 5 | „Show my answers“, „Delete answer“ | Ergebnis als Statusmeldung angesagt | Ansage „Gespeichert.“ | ☐ | ☐ |
-| 6 | Gruppenfreigabe: Checkboxen „Share …“ und „My first name may be shown“, „Save“ | Beschriftungen vollständig; nach dem Speichern Statusmeldung | Beschriftungen (axe), Ansage | ☐ | ☐ |
-| 7 | Browser-Zoom 200 % und 400 % (Strg +), Fenster 1280 px | Kein waagrechtes Scrollen, nichts abgeschnitten, Fokus sichtbar | Umbruch 320/640 px | ☐ | ☐ |
-| 8 | Windows-Kontrastmodus (forced colors) | Rahmen von Checkboxen und Schaltflächen sichtbar, Fokus sichtbar | Fokus und Ränder | ☐ | ☐ |
-| 9 | VoiceOver auf iOS (Safari): Zustimmung und Frage per Wischen und Doppeltippen | wie 2 und 4 | Tippen (Pixel 7) | ☐ | ☐ |
-| 10 | RTL mit echtem Sprachpaket (`he` oder `ar` von download.moodle.org) | Panel gespiegelt, Lesereihenfolge stimmt | gespiegeltes Layout (`he` ohne Texte) | ☐ | ☐ |
+| Nr. | Ablauf (Lernende) | Erwartung: Name, Ansage, Fokus, Tastatur | automatisch angenähert | 5.3 Firefox | 5.3 Chrome | 4.5 Firefox | 4.5 Chrome |
+|---|---|---|---|---|---|---|---|
+| 1 | Kursseite öffnen, mit `D` zu den Landmarken springen | Region „Sideline Learning Coach“ wird angesagt | Region und Name | ☐ | ☐ | ☐ | ☐ |
+| 2 | **Zustimmung:** Frage mit Pfeiltasten lesen, „I agree“ mit Enter | Frage vollständig vorgelesen; danach wird der Kommentar angesagt (Live-Region), der Fokus bleibt im Panel | Ansage und Fokus | ☐ | ☐ | ☐ | ☐ |
+| 3 | **Kommentar** mit Tippanimation | Der vollständige Text wird einmal vorgelesen, nicht Buchstabe für Buchstabe | voller Text einmal | ☐ | ☐ | ☐ | ☐ |
+| 4 | **Persona** wählen (Auswahlliste), mit Tastatur | Name der Liste und gewählte Option angesagt; der neue Kommentar wird angesagt; kein Fokusverlust | Name (axe) | ☐ | ☐ | ☐ | ☐ |
+| 5 | **Mehrfachwahl:** Checkboxen mit Leertaste, Hinweis „Select 1 to 2 options.“ | Hinweis mit der Gruppe angesagt; beim Überschreiten des Maximums „Answer“ als nicht verfügbar angesagt; keine Tastaturfalle | Hinweis (axe), Schaltfläche deaktiviert | ☐ | ☐ | ☐ | ☐ |
+| 6 | **Antwort löschen:** „Show my answers“, „Delete answer“ | Ergebnis als Statusmeldung angesagt; der Fokus landet auf einem sinnvollen Element, nicht am Seitenanfang | Ansage „Gespeichert.“ | ☐ | ☐ | ☐ | ☐ |
+| 7 | **Gruppen-Opt-in:** Checkboxen „Share …“ und „My first name may be shown“, „Save“ | Beschriftungen vollständig; nach dem Speichern Statusmeldung | Beschriftungen (axe), Ansage | ☐ | ☐ | ☐ | ☐ |
+| 8 | **Gruppen-Widerruf:** Häkchen entfernen, „Save“ | Statusmeldung; Zustand der Checkboxen wird korrekt angesagt | Ansage | ☐ | ☐ | ☐ | ☐ |
 
-Ergebnis je Zelle eintragen: ✔, ✘ mit Beschreibung, Datum und Name. Ein ✘ wird als Issue mit Schritt, Erwartung und tatsächlichem Verhalten erfasst.
+Je Zelle: ✔, oder ✘ mit Beschreibung (fehlender Name, falsche oder fehlende Ansage, Fokusverlust, Tastaturfalle). Ein ✘ wird mit Schritt, Erwartung und tatsächlichem Verhalten erfasst, korrigiert, gezielt nachgetestet und als Regression in Jest/axe oder Playwright aufgenommen.
+
+## 4. Protokollvorlage (#25, DoD)
+
+| Feld | Wert |
+|---|---|
+| Datum, durchführende Person (Rolle) | |
+| Betriebssystem und Version | |
+| NVDA-Version | |
+| Firefox-Version, Chrome-Version | |
+| Moodle 5.3: Version/Build und Git-SHA | |
+| Moodle 4.5: Version/Build und Git-SHA | |
+| mod_sideline: Version und Git-SHA | |
+| Ergebnis-Matrix | Tabelle aus Abschnitt 3, ausgefüllt |
+| Screenshots | je Befund, mit Nummer des Schritts |
+| Befunde und Korrekturen | Schritt, Erwartung, tatsächlich, Korrektur (Commit), Nachtest, Regressionstest |
+
+Das Protokoll gehört in Issue #25; eine Signatur oder Freigabeinstanz ist nicht nötig.

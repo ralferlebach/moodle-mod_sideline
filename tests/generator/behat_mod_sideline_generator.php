@@ -43,6 +43,11 @@ class behat_mod_sideline_generator extends behat_generator_base {
                 'required' => ['activity', 'course'],
                 'switchids' => ['activity' => 'cmid', 'course' => 'courseid'],
             ],
+            'personas' => [
+                'singular' => 'persona',
+                'datagenerator' => 'persona',
+                'required' => ['shortname', 'name'],
+            ],
             'source categories' => [
                 'singular' => 'source category',
                 'datagenerator' => 'source_category',

@@ -72,7 +72,10 @@ class behat_mod_sideline extends behat_base {
      * @param int $count Expected number.
      */
     public function the_simulated_sideline_ai_should_have_received(int $count): void {
-        $calls = (int) get_config('mod_sideline', 'behatfakeaicalls');
+        global $DB;
+        // From the database: the count is written by the web server, and this process may hold the setting from an
+        // earlier check of the same scenario in its static cache.
+        $calls = (int) $DB->get_field('config_plugins', 'value', ['plugin' => 'mod_sideline', 'name' => 'behatfakeaicalls']);
         if ($calls !== $count) {
             throw new ExpectationException("The simulated AI received $calls prompts, expected $count", $this->getSession());
         }
@@ -402,6 +405,113 @@ class behat_mod_sideline extends behat_base {
             }
         }
         return ['status' => (string) ($http_response_header[0] ?? ''), 'headers' => $headers, 'body' => (string) $body];
+    }
+
+    /**
+     * Send a request to a teacher or administrator page of the plugin over HTTP with the session of the browser,
+     * as a link, an old bookmark or a forged form would send it (#36), and keep the response for the steps
+     * "the HTTP response should ...".
+     *
+     * The query names objects in brackets: [question:<prompt>], [rule:<key>], [persona:<short name>], [cm:<activity>].
+     *
+     * @When /^I (?P<method>GET|POST) "(?P<page>[a-z]+\.php)" with "(?P<query>[^"]*)"(?P<key> and the session key)? over HTTP$/
+     * @param string $method GET or POST.
+     * @param string $page Page of the plugin.
+     * @param string $query Query string with placeholders.
+     * @param string $key Not empty: with the session key of the current page.
+     */
+    public function i_request_a_page_over_http(string $method, string $page, string $query, string $key = ''): void {
+        global $DB;
+        $query = preg_replace_callback('/\[(question|rule|persona|cm):([^\]]+)\]/', function (array $m) use ($DB): string {
+            return (string) match ($m[1]) {
+                'question' => $DB->get_field_select(
+                    'sideline_question',
+                    'id',
+                    $DB->sql_compare_text('prompt') . ' = ' . $DB->sql_compare_text(':prompt'),
+                    ['prompt' => $m[2]],
+                    MUST_EXIST
+                ),
+                'rule' => $DB->get_field('sideline_rule', 'id', ['rulekey' => $m[2]], MUST_EXIST),
+                'persona' => $DB->get_field('sideline_persona', 'id', ['shortname' => $m[2]], MUST_EXIST),
+                'cm' => $this->get_cm_by_activity_name('sideline', $m[2])->id,
+            };
+        }, $query);
+        parse_str($query, $params);
+        if ($key !== '') {
+            $params['sesskey'] = $this->current_sesskey();
+        }
+        $url = new moodle_url('/mod/sideline/' . $page);
+        if ($method === 'GET') {
+            self::$http = $this->http_request((new moodle_url($url, $params))->out(false));
+        } else {
+            self::$http = $this->http_request($url->out(false), $params);
+        }
+    }
+
+    /**
+     * Check the response of "I GET|POST ... over HTTP": an error page of Moodle (with a text of its message), or
+     * a page without an error.
+     *
+     * @Then /^the HTTP response should (?P<not>not )?be an error page(?: saying "(?P<text>(?:[^"]|\\")*)")?$/
+     * @param string $not "not " or empty.
+     * @param string $text Part of the error message.
+     */
+    public function the_http_response_should_be_an_error_page(string $not, string $text = ''): void {
+        $body = $this->http_response()['body'];
+        $error = str_contains($body, 'data-rel="fatalerror"');
+        if ($error === ($not !== '')) {
+            throw new ExpectationException(
+                'The response is ' . ($error ? '' : 'not ') . 'an error page' . $this->page_summary(),
+                $this->getSession()
+            );
+        }
+        if ($text !== '') {
+            $this->check_contains(html_entity_decode($body, ENT_QUOTES), '', $text);
+        }
+    }
+
+    /**
+     * Check the response of "I GET|POST ... over HTTP" for a text, after decoding entities.
+     *
+     * @Then /^the HTTP response should (?P<not>not )?contain "(?P<text>(?:[^"]|\\")*)"$/
+     * @param string $not "not " or empty.
+     * @param string $text Text.
+     */
+    public function the_http_response_should_contain(string $not, string $text): void {
+        $this->check_contains(html_entity_decode($this->http_response()['body'], ENT_QUOTES), $not, $text);
+    }
+
+    /**
+     * Count the questions or rules of an instance in the database (#36: what a request changed).
+     *
+     * @Then /^"(?P<activity>[^"]*)" should have (?P<count>\d+) Sideline (?P<what>questions?|rules?)$/
+     * @param string $activity Activity name or idnumber.
+     * @param int $count Expected number.
+     * @param string $what questions or rules.
+     */
+    public function the_instance_should_have(string $activity, int $count, string $what): void {
+        global $DB;
+        $cm = $this->get_cm_by_activity_name('sideline', $activity);
+        $table = str_starts_with($what, 'question') ? 'sideline_question' : 'sideline_rule';
+        $found = $DB->count_records($table, ['sidelineid' => $cm->instance]);
+        if ($found !== $count) {
+            throw new ExpectationException("\"$activity\" has $found $what, expected $count", $this->getSession());
+        }
+    }
+
+    /**
+     * Check the status of a site persona in the database (#36).
+     *
+     * @Then /^the Sideline persona "(?P<shortname>[^"]*)" should have the status "(?P<status>draft|approved|revoked)"$/
+     * @param string $shortname Short name.
+     * @param string $status Expected status.
+     */
+    public function the_persona_should_have_the_status(string $shortname, string $status): void {
+        global $DB;
+        $found = (string) $DB->get_field('sideline_persona', 'status', ['shortname' => $shortname], MUST_EXIST);
+        if ($found !== $status) {
+            throw new ExpectationException("The persona \"$shortname\" is $found, expected $status", $this->getSession());
+        }
     }
 
     /**

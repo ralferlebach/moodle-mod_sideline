@@ -1,7 +1,9 @@
 #!/bin/bash
 # One-time setup of the local CI (docs/environment-setup.md, section 4).
 #
-# Installs moodle-plugin-ci 4 to $MPCI (default /opt/mpci) together with the wrappers this container needs:
+# Installs moodle-plugin-ci $MPCI_VERSION (default: the version the workflows pin, read from
+# .github/workflows/moodle-plugin-ci-main.yml) to $MPCI (default /opt/mpci) together with the wrappers this
+# container needs:
 #   - npm:      GitHub archive tarballs (Moodle's shifter and istanbul forks) are built from the git tag,
 #               because the container proxy blocks github.com/<owner>/<repo>/archive/... but not git;
 #               node_modules of an identical dependency set are reused as hard links;
@@ -12,11 +14,14 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MPCI=${MPCI:-/opt/mpci}
+# The same version as on GitHub (#34): the workflows install exactly this one.
+MPCI_VERSION=${MPCI_VERSION:-$(grep -oE 'moodlehq/moodle-plugin-ci ci [0-9.]+' "$HERE/../../.github/workflows/moodle-plugin-ci-main.yml" | head -1 | awk '{print $3}')}
 CHROME=${CHROME:-$(ls -d /opt/pw-browsers/chromium-*/chrome-linux64/chrome 2>/dev/null | grep -v headless | tail -1)}
 
 mkdir -p "$MPCI/wrap"
-if [[ ! -x $MPCI/ci/bin/moodle-plugin-ci ]]; then
-    (cd "$MPCI" && COMPOSER_ALLOW_SUPERUSER=1 composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4)
+if [[ ! -x $MPCI/ci/bin/moodle-plugin-ci ]] || ! "$MPCI/ci/bin/moodle-plugin-ci" --version | grep -qF " $MPCI_VERSION"; then
+    rm -rf "$MPCI/ci"
+    (cd "$MPCI" && COMPOSER_ALLOW_SUPERUSER=1 composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci "$MPCI_VERSION")
 fi
 install -m 755 "$HERE/npm" "$HERE/composer" "$MPCI/wrap/"
 

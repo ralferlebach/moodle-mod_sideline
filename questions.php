@@ -44,9 +44,34 @@ $PAGE->set_title(get_string('questions_manage', 'mod_sideline'));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->activityheader->disable();
 
-if ($action === 'delete' && $qid && confirm_sesskey()) {
-    dialog_manager::delete_question((int) $sideline->id, $qid);
-    redirect($url);
+// Deleting (#36): the link only opens a confirmation (GET never changes anything); the question is deleted by
+// the confirmation's POST with a valid session key, and only a question of this instance.
+if (in_array($action, ['delete', 'dodelete'], true)) {
+    $question = $DB->get_record('sideline_question', ['id' => $qid, 'sidelineid' => $sideline->id]);
+    if (!$question) {
+        throw new moodle_exception('invalidrecordunknown', 'error');
+    }
+    $prompt = format_string($question->prompt, true, ['context' => $context]);
+    if ($action === 'dodelete' && data_submitted()) {
+        require_sesskey();
+        dialog_manager::delete_question((int) $sideline->id, (int) $question->id);
+        redirect($url, get_string('question_deleted', 'mod_sideline', $prompt), null, \core\output\notification::NOTIFY_SUCCESS);
+    }
+    $PAGE->set_url(new moodle_url($url, ['action' => 'delete', 'qid' => $question->id]));
+    echo $OUTPUT->header();
+    echo $OUTPUT->heading(get_string('questions_manage', 'mod_sideline'));
+    echo $OUTPUT->confirm(
+        get_string('question_delete_confirm', 'mod_sideline', $prompt),
+        new single_button(
+            new moodle_url($url, ['action' => 'dodelete', 'qid' => $question->id, 'sesskey' => sesskey()]),
+            get_string('delete'),
+            'post',
+            single_button::BUTTON_DANGER
+        ),
+        new single_button($url, get_string('cancel'), 'get')
+    );
+    echo $OUTPUT->footer();
+    exit;
 }
 
 if ($action === 'edit') {
@@ -84,7 +109,7 @@ if ($action === 'edit') {
     if ($qid) {
         $questions = dialog_manager::questions((int) $sideline->id, false);
         if (!isset($questions[$qid])) {
-            throw new moodle_exception('invalidrecord', 'error');
+            throw new moodle_exception('invalidrecordunknown', 'error');
         }
         $defaults += question_form::data_from($questions[$qid]);
     }
@@ -112,8 +137,9 @@ $table->head = [get_string('qprompt', 'mod_sideline'), get_string('qtype', 'mod_
 foreach (dialog_manager::questions((int) $sideline->id, false) as $q) {
     $edit = html_writer::link(new moodle_url($url, ['action' => 'edit', 'qid' => $q->id]), get_string('edit'));
     $delete = html_writer::link(
-        new moodle_url($url, ['action' => 'delete', 'qid' => $q->id, 'sesskey' => sesskey()]),
-        get_string('delete')
+        new moodle_url($url, ['action' => 'delete', 'qid' => $q->id]),
+        get_string('delete'),
+        ['aria-label' => get_string('question_delete_label', 'mod_sideline', format_string($q->prompt, true, ['escape' => false]))]
     );
     $typename = get_string('qtype_' . $q->qtype, 'mod_sideline');
     if (!in_array($q->qtype, $allowedtypes, true)) {

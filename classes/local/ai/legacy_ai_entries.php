@@ -29,6 +29,12 @@ namespace mod_sideline\local\ai;
  * emptied automatically. The administrator lists the entries, decides, and confirms exactly the listed set with its
  * code (cli/privacy_check.php); the decision is documented as D3d (docs/privacy/ENTSCHEIDUNGEN.md).
  *
+ * The same procedure covers the entries in an activity's context that the upgrade from a release before 0.4.1
+ * attributed to its instance from the prompt's form alone (records of origin "legacy", #35). They are listed with
+ * their instance and the form their prompt has (also "other": the heuristic of 0.4.3 to 0.4.5 took prompts that only
+ * shared two markers), emptied only as a confirmed set, or released: the plugin forgets their origin and the AI
+ * subsystem keeps them ("stehen lassen" of D3d).
+ *
  * Data minimisation and bounds: the database selects the candidates (time before the upgrade to 0.4.3, the person's
  * own user context, no record of origin, the fixed text at start and end), in windows of WINDOW register ids, so every
  * query reads a bounded range by primary key and memory does not grow with the history. The count of the operational
@@ -136,12 +142,16 @@ class legacy_ai_entries {
      *
      * @param int $budget Seconds the count may take; it stops after the window in which they ran out.
      * @return array ['count' => candidates found, 'complete' => whether every window was read, 'windows' => queries,
-     *     'lastid' => highest register id read, 'maxid' => highest register id of the site]
+     *     'lastid' => highest register id read, 'maxid' => highest register id of the site, 'legacy' => of these, the
+     *     entries in activities' contexts attributed by the upgrade from a release before 0.4.1]
      */
     public static function count(int $budget = self::DEFAULT_BUDGET): array {
         global $DB;
 
-        $result = ['count' => 0, 'complete' => true, 'windows' => 0, 'lastid' => 0, 'maxid' => 0];
+        $result = ['count' => 0, 'complete' => true, 'windows' => 0, 'lastid' => 0, 'maxid' => 0, 'legacy' => 0];
+        // Records of origin of the upgrade from before 0.4.1 (#35): a table of the plugin, counted by its index.
+        $result['legacy'] = $DB->count_records('sideline_aicall', ['origin' => ai_records::ORIGIN_LEGACY]);
+        $result['count'] = $result['legacy'];
         $since = self::since();
         if (!$since) {
             return $result;
@@ -167,22 +177,28 @@ class legacy_ai_entries {
     }
 
     /**
-     * The first candidates in order of their register id, each checked for the complete form of the plugin's prompts.
+     * The candidates: first the entries in activities' contexts with records of origin of the upgrade from before 0.4.1
+     * (#35), then those in users' contexts in order of their register id, each checked for the complete form of the
+     * plugin's prompts.
      *
-     * Returns times, people and sizes, never content.
+     * Returns times, people, instances and sizes, never content.
      *
      * @param int $limit Entries at most.
-     * @return \stdClass[] Per entry: registerid, textid, userid, timecreated, kind, length; keyed by register id.
+     * @return \stdClass[] Per entry: registerid, textid, userid, timecreated, kind (generation, translation, other),
+     *     length, context (user, activity), sidelineid (activity only); keyed by register id.
      */
     public static function candidates(int $limit = self::DEFAULT_LIMIT): array {
         global $DB;
 
-        $since = self::since();
-        if (!$since || $limit <= 0) {
+        if ($limit <= 0) {
             return [];
         }
+        $found = self::legacy_records($limit);
+        $since = self::since();
+        if (!$since || count($found) >= $limit) {
+            return $found;
+        }
         [$first, $maxid] = self::range();
-        $found = [];
         for ($from = $first; $from < $maxid && count($found) < $limit; $from += self::WINDOW) {
             $to = $from + self::WINDOW;
             [$sql, $params] = self::candidate_sql(
@@ -200,7 +216,7 @@ class legacy_ai_entries {
                 $found[(int) $row->registerid] = (object) ['registerid' => (int) $row->registerid,
                     'textid' => (int) $row->textid, 'userid' => (int) $row->userid,
                     'timecreated' => (int) $row->timecreated, 'kind' => $kind,
-                    'length' => \core_text::strlen((string) $row->prompt)];
+                    'length' => \core_text::strlen((string) $row->prompt), 'context' => 'user', 'sidelineid' => 0];
                 if (count($found) >= $limit) {
                     break;
                 }
@@ -236,11 +252,99 @@ class legacy_ai_entries {
      * @return int|null Number of emptied entries, or null when the code does not match.
      */
     public static function empty_confirmed(string $code, int $limit = self::DEFAULT_LIMIT): ?int {
-        $entries = self::candidates($limit);
-        if (!$entries || !hash_equals(self::code(array_keys($entries)), $code)) {
-            return $entries ? null : 0;
+        global $DB;
+
+        $entries = self::confirmed($code, $limit);
+        if ($entries === null || !$entries) {
+            return $entries === null ? null : 0;
         }
-        return ai_records::empty_texts(array_values(array_map(static fn($e): int => $e->textid, $entries)));
+        $emptied = ai_records::empty_texts(array_values(array_map(static fn($e): int => $e->textid, $entries)));
+        self::release_legacy(array_keys($entries));
+        return $emptied;
+    }
+
+    /**
+     * Release the entries of the listed set that the upgrade from before 0.4.1 attributed ("stehen lassen" of D3d,
+     * #35): the plugin deletes their records of origin, the AI subsystem keeps the entries. Entries in users' contexts
+     * have no such record and are not changed.
+     *
+     * @param string $code Code shown with the listing.
+     * @param int $limit The limit of the listing.
+     * @return int|null Number of released entries, or null when the code does not match.
+     */
+    public static function keep_confirmed(string $code, int $limit = self::DEFAULT_LIMIT): ?int {
+        $entries = self::confirmed($code, $limit);
+        return $entries === null ? null : self::release_legacy(array_keys($entries));
+    }
+
+    /**
+     * The listed set read again, if the code still matches it.
+     *
+     * @param string $code Code shown with the listing.
+     * @param int $limit The limit of the listing.
+     * @return \stdClass[]|null Entries, or null when the code does not match a set that is not empty.
+     */
+    private static function confirmed(string $code, int $limit): ?array {
+        $entries = self::candidates($limit);
+        if ($entries && !hash_equals(self::code(array_keys($entries)), $code)) {
+            return null;
+        }
+        return $entries;
+    }
+
+    /**
+     * Delete the records of origin "legacy" of register entries.
+     *
+     * @param int[] $registerids Register ids.
+     * @return int Number of deleted records.
+     */
+    private static function release_legacy(array $registerids): int {
+        global $DB;
+
+        $count = 0;
+        foreach (array_chunk($registerids, 500) as $chunk) {
+            [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED);
+            $params['origin'] = ai_records::ORIGIN_LEGACY;
+            $select = "actionid $insql AND origin = :origin";
+            $count += $DB->count_records_select('sideline_aicall', $select, $params);
+            $DB->delete_records_select('sideline_aicall', $select, $params);
+        }
+        return $count;
+    }
+
+    /**
+     * Entries with records of origin of the upgrade from before 0.4.1 (#35), in order of their register id.
+     *
+     * @param int $limit Entries at most.
+     * @return \stdClass[] As candidates().
+     */
+    private static function legacy_records(int $limit): array {
+        global $DB;
+
+        if (!$DB->get_manager()->table_exists('ai_action_register')) {
+            return [];
+        }
+        $rs = $DB->get_recordset_sql(
+            "SELECT r.id AS registerid, t.id AS textid, a.userid, a.sidelineid, r.timecreated, t.prompt
+               FROM {sideline_aicall} a
+               JOIN {ai_action_register} r ON r.id = a.actionid
+               JOIN {ai_action_generate_text} t ON t.id = r.actionid
+              WHERE a.origin = :origin AND r.actionname = :action
+           ORDER BY r.id",
+            ['origin' => ai_records::ORIGIN_LEGACY, 'action' => 'generate_text'],
+            0,
+            $limit
+        );
+        $found = [];
+        foreach ($rs as $row) {
+            $found[(int) $row->registerid] = (object) ['registerid' => (int) $row->registerid,
+                'textid' => (int) $row->textid, 'userid' => (int) $row->userid,
+                'timecreated' => (int) $row->timecreated, 'kind' => self::kind((string) $row->prompt) ?? 'other',
+                'length' => \core_text::strlen((string) $row->prompt), 'context' => 'activity',
+                'sidelineid' => (int) $row->sidelineid];
+        }
+        $rs->close();
+        return $found;
     }
 
     /**

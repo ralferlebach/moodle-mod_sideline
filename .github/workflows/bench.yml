@@ -23,6 +23,10 @@ on:
         description: Runs per text (name check)
         default: '30'
 
+# The token of every job may read the repository, nothing more, unless a job asks for more (#38).
+permissions:
+  contents: read
+
 jobs:
   bench:
     name: "Benchmarks / ${{ matrix.database }}"
@@ -61,7 +65,7 @@ jobs:
           path: plugin
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, mysqli, gd, intl, zip, soap, mbstring, curl, xml, exif, sodium
@@ -81,14 +85,15 @@ jobs:
           (cd moodle && composer install --no-dev --no-interaction --quiet)
           mkdir -p /tmp/moodledata
           if [ "$DB" = pgsql ]; then
-            dbargs="--dbtype=pgsql --dbport=5432 --dbuser=moodle --dbpass=moodle"
+            dbargs=(--dbtype=pgsql --dbport=5432 --dbuser=moodle --dbpass=moodle)
           else
             # The service creates the database with the server default latin1 (MariaDB 11.4); Moodle requires utf8mb4.
+            # shellcheck disable=SC2016  # PHP code: $db is PHP's variable, not the shell's.
             php -r '$db = new mysqli("127.0.0.1", "root", "moodle", "moodle", 3306);
               exit($db->query("ALTER DATABASE moodle CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci") ? 0 : 1);'
-            dbargs="--dbtype=mariadb --dbport=3306 --dbuser=root --dbpass=moodle"
+            dbargs=(--dbtype=mariadb --dbport=3306 --dbuser=root --dbpass=moodle)
           fi
-          php moodle/admin/cli/install.php --non-interactive --agree-license $dbargs \
+          php moodle/admin/cli/install.php --non-interactive --agree-license "${dbargs[@]}" \
             --dbhost=127.0.0.1 --dbname=moodle --wwwroot=http://127.0.0.1:8000 --dataroot=/tmp/moodledata \
             --fullname="Sideline bench" --shortname="bench" --adminpass="Admin!23" --adminemail=ci@example.invalid
 

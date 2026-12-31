@@ -22,7 +22,8 @@
  * before 0.4.0 left it (to exercise the upgrade steps of 0.4.0), or data as 0.4.0 and later write it
  * (to show that it survives the upgrade unchanged). Every release gets a group with sharing members and
  * their events of yesterday, and an AI call of the learner as that release registered it, next to an AI
- * call of another plugin. 0.4.1 also gets an entry in its application cache "groupsnapshot".
+ * call of another plugin, and two entries of the same complete prompt form in the activity's context whose origin
+ * cannot be told apart (#35). 0.4.1 also gets an entry in its application cache "groupsnapshot".
  * tools/ci/upgrade_verify.php checks the data after the upgrade; the old version (and whether it was
  * 0.4.1, which has the same version number as 0.4.0) is handed over in the file sideline_upgrade_from.txt
  * in the data root.
@@ -160,6 +161,18 @@ if ($DB->get_manager()->table_exists('sideline_aicall')) {
     $aicall($is041 ? $usercontext : context_module::instance($sidelinecm->id)->id, $sidelineprompt);
 }
 $aicall($usercontext, 'Prompt of another plugin');
+// Two entries of exactly the complete form of the plugin's prompts in the activity's context (#35): one of a call of
+// the coach before 0.4.1, one of another placement that sent such a prompt. Their origin cannot be told apart. A
+// release with records of origin (0.4.2 and later) ran upgrade step 2026110302 on such a site and recorded both as
+// the instance's, from the form alone; earlier releases leave that to the upgrade.
+$modulecontext = context_module::instance($sidelinecm->id)->id;
+foreach (['Seed persona of a call before 0.4.1.', 'Seed persona of another placement.'] as $i => $persona) {
+    $register = $aicall($modulecontext, str_replace('Seed persona of the old release.', $persona, $sidelineprompt));
+    if ($DB->get_manager()->table_exists('sideline_aicall')) {
+        $DB->insert_record('sideline_aicall', (object) ['sidelineid' => $instance->id, 'userid' => $student->id,
+            'actionid' => $register, 'timecreated' => $now - 30 + $i]);
+    }
+}
 // Another plugin with the markers, in the user context and in the activity's context.
 $aicall($usercontext, $markersprompt);
 $aicall(context_module::instance($sidelinecm->id)->id, $markersprompt);

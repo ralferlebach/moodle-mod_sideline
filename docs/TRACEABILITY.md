@@ -1,6 +1,6 @@
-# Abdeckungsmatrix mod_sideline 0.4.6
+# Abdeckungsmatrix mod_sideline 0.4.7
 
-Stand: 11.11.2026 (0.4.4 und 0.4.5 beheben nur CI- und Messbefunde, 0.4.6 die Re-Audit-Befunde #32 und #33; die übrigen Nachweise der Anforderungen gelten aus 0.4.3, Läufe auf 0.4.6 in `docs/ISSUE_NACHWEISE_0.4.6.md`). Jede Zeile nennt die Umsetzung und den **ausgeführten** Nachweis. Ausgeführt heißt: lokal im Container gelaufen, nicht in GitHub-CI (siehe P-37).
+Stand: 31.12.2026 (0.4.4 und 0.4.5 beheben nur CI- und Messbefunde, 0.4.6 die Re-Audit-Befunde #32 und #33, 0.4.7 die Befunde #34 bis #38 und bereitet #6, #12, #14, #25, #28 zur Entscheidung vor, Läufe in `docs/ISSUE_NACHWEISE_0.4.7.md`; die übrigen Nachweise der Anforderungen gelten aus 0.4.3, Läufe auf 0.4.6 in `docs/ISSUE_NACHWEISE_0.4.6.md`). Jede Zeile nennt die Umsetzung und den **ausgeführten** Nachweis. Ausgeführt heißt: lokal im Container gelaufen, nicht in GitHub-CI (siehe P-37).
 
 Legende: ✔ umgesetzt und getestet · ◐ teilweise / mit benannter Lücke · ✘ offen
 
@@ -120,8 +120,8 @@ Läufe (0.3.0, 29.10.2026):
 | P-44 Moodle AI Policy | ✔ | | `ai_integration_test` |
 | P-45 Einwilligung vor Verarbeitung | ✔ | | `commentary_service_test` |
 | P-46 Protokollierung | ✔ | `sideline_consent_log` mit Art (Analyse, Freigabe, Name) | `group_mode_test`, `commentary_service_test` |
-| P-47 Widerruf | ✔ | Status schreiben, dann löschen; Erzeugung schreibt, dann prüft; CAS-Konflikt verwirft den Text; letzte Prüfung vor jeder Auslieferung (0.4.0, #3); im KI-Kern nur die Einträge der eigenen Instanz, auch bei Widerruf während der Antwort (0.4.2, #28), nie nach einem fehlgeschlagenen Aufruf (0.4.6, #32); Einträge ohne Instanz aus Releases vor 0.4.3 nur in vollständiger Form und nur nach bestätigter Liste (0.4.6, #33); Tageszählung der Gruppenaussagen (0.4.2, #30) | `delivery_atomicity_test`, `ai_records_test`, `legacy_ai_entries_test`, `tools/bench_legacy_ai.php`, `day_count_test`, `access_security_test`, `group_mode_test`, `tools/race/run.php`, Behat „A withdrawal in another tab“, `group_daycount.feature` |
-| P-48 Privacy API | ✔ | alle 11 personenbezogenen Tabellen (0.4.2: `sideline_daycount`, `sideline_aicall`) und die Autor-IDs der Konfiguration; keine Personendaten im MUC | `debug_export_test`, `provider_test`, `ai_records_test`, `day_count_test` |
+| P-47 Widerruf | ✔ | Status schreiben, dann löschen; Erzeugung schreibt, dann prüft; CAS-Konflikt verwirft den Text; letzte Prüfung vor jeder Auslieferung (0.4.0, #3); im KI-Kern nur die Einträge der eigenen Instanz, auch bei Widerruf während der Antwort (0.4.2, #28), nie nach einem fehlgeschlagenen Aufruf (0.4.6, #32); Einträge ohne Instanz aus Releases vor 0.4.3 nur in vollständiger Form und nur nach bestätigter Liste (0.4.6, #33); historische Einträge im Kontext der Aktivität mit Herkunft `legacy`, die Widerruf, Frist und Löschen der Instanz nicht mehr leeren, nur nach Sichtung (0.4.7, #35); Löschen und Persona-Status nur nach Bestätigung per POST (0.4.7, #36); Tageszählung der Gruppenaussagen (0.4.2, #30) | `delivery_atomicity_test`, `ai_records_test`, `legacy_ai_entries_test`, `legacy_origin_test`, Behat `confirmations.feature`, `tools/bench_legacy_ai.php`, `day_count_test`, `access_security_test`, `group_mode_test`, `tools/race/run.php`, Behat „A withdrawal in another tab“, `group_daycount.feature` |
+| P-48 Privacy API | ✔ | alle 11 personenbezogenen Tabellen (0.4.2: `sideline_daycount`, `sideline_aicall`) und die Autor-IDs der Konfiguration; keine Personendaten im MUC | `debug_export_test`, `provider_test`, `ai_records_test`, `day_count_test`, `legacy_origin_test` (Datenschutzanfrage löscht Herkunftssätze `legacy`, 0.4.7) |
 | P-49 Testabnahme | ✔ | | wie oben |
 
 ## Gruppenmodus (Konzept V1.2)

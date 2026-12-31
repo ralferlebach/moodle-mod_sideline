@@ -60,10 +60,10 @@ class provider implements
         'sideline_trace' => ['trace', 'timecreated'],
         'sideline_debuglog' => ['adminid', 'purpose', 'timefrom', 'timeto', 'timecreated'],
         'sideline_daycount' => ['groupid', 'cmid', 'eventtype', 'daystart'],
-        'sideline_aicall' => ['actionid', 'timecreated'],
+        'sideline_aicall' => ['actionid', 'timecreated', 'origin'],
     ];
 
-    /** @var string[] Tables of TABLES that ai_records::forget() deletes from, together with what they point to. */
+    /** @var string[] Tables of TABLES that ai_records::forget_for_privacy_request() deletes from. */
     private const DELETED_ELSEWHERE = ['sideline_aicall'];
 
     /** @var array Configuration tables with the user who authorised or wrote a row. */
@@ -265,7 +265,7 @@ class provider implements
             return;
         }
         // Before the records of origin go: what the AI subsystem kept of this instance's calls.
-        ai_records::forget((int) $cm->instance);
+        ai_records::forget_for_privacy_request((int) $cm->instance);
         foreach (array_diff(array_keys(self::TABLES), self::DELETED_ELSEWHERE) as $table) {
             $DB->delete_records($table, ['sidelineid' => $cm->instance]);
         }
@@ -321,7 +321,7 @@ class provider implements
         global $DB;
 
         // Before the records of origin go: what the AI subsystem kept of this instance's calls for them.
-        ai_records::forget($sidelineid, $userids);
+        ai_records::forget_for_privacy_request($sidelineid, $userids);
         [$insql, $inparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
         foreach (array_diff(array_keys(self::TABLES), self::DELETED_ELSEWHERE) as $table) {
             $DB->delete_records_select($table, "sidelineid = :sid AND userid $insql", ['sid' => $sidelineid] + $inparams);

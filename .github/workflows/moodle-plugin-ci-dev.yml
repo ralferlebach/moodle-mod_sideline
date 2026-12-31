@@ -28,6 +28,10 @@ concurrency:
   group: ci-dev-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# The token of every job may read the repository, nothing more, unless a job asks for more (#38).
+permissions:
+  contents: read
+
 jobs:
 
   lint-php:
@@ -39,7 +43,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           ini-values: max_input_vars=5000
@@ -52,9 +56,9 @@ jobs:
           restore-keys: composer-${{ runner.os }}-
       - name: Initialise moodle-plugin-ci
         run: |
-          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
-          echo $(cd ci/bin; pwd) >> $GITHUB_PATH
-          echo $(cd ci/vendor/bin; pwd) >> $GITHUB_PATH
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci 4.5.13
+          (cd ci/bin && pwd) >> "$GITHUB_PATH"
+          (cd ci/vendor/bin && pwd) >> "$GITHUB_PATH"
           sudo locale-gen en_AU.UTF-8
       - name: PHP Lint
         if: ${{ always() }}
@@ -82,7 +86,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           ini-values: max_input_vars=5000
@@ -95,18 +99,19 @@ jobs:
           restore-keys: composer-${{ runner.os }}-
       - name: Initialise moodle-plugin-ci
         run: |
-          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
-          echo $(cd ci/bin; pwd) >> $GITHUB_PATH
-          echo $(cd ci/vendor/bin; pwd) >> $GITHUB_PATH
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci 4.5.13
+          (cd ci/bin && pwd) >> "$GITHUB_PATH"
+          (cd ci/vendor/bin && pwd) >> "$GITHUB_PATH"
           sudo locale-gen en_AU.UTF-8
       - name: Moodle Code Checker
         if: ${{ always() }}
-        run: set -o pipefail; moodle-plugin-ci codechecker --max-warnings 0 --exclude=PSR1.Classes.ClassDeclaration,moodle.Commenting.TodoComment 2>&1 | tee ci-logs/codechecker.log
-      - name: PHP Mess Detector
+        # The plugin path as for phpmd and phpcpd: this job installs no Moodle, so moodle-plugin-ci has no default (#34).
+        run: set -o pipefail; moodle-plugin-ci codechecker --max-warnings 0 --exclude=PSR1.Classes.ClassDeclaration,moodle.Commenting.TodoComment plugin 2>&1 | tee ci-logs/codechecker.log
+      - name: PHP Mess Detector (informative, never fails the job)
         continue-on-error: true
         if: ${{ always() }}
         run: set -o pipefail; moodle-plugin-ci phpmd plugin 2>&1 | tee ci-logs/phpmd.log
-      - name: PHP Copy/Paste Detector
+      - name: PHP Copy/Paste Detector (informative, never fails the job)
         continue-on-error: true
         if: ${{ always() }}
         run: set -o pipefail; moodle-plugin-ci phpcpd plugin 2>&1 | tee ci-logs/phpcpd.log
@@ -142,7 +147,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           ini-values: max_input_vars=5000
@@ -155,9 +160,9 @@ jobs:
           restore-keys: composer-${{ runner.os }}-
       - name: Initialise moodle-plugin-ci
         run: |
-          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
-          echo $(cd ci/bin; pwd) >> $GITHUB_PATH
-          echo $(cd ci/vendor/bin; pwd) >> $GITHUB_PATH
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci 4.5.13
+          (cd ci/bin && pwd) >> "$GITHUB_PATH"
+          (cd ci/vendor/bin && pwd) >> "$GITHUB_PATH"
           sudo locale-gen en_AU.UTF-8
       - name: Install Moodle, dependencies and plugin (no test init)
         run: |
@@ -224,7 +229,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
           ini-values: max_input_vars=5000
@@ -237,9 +242,9 @@ jobs:
           restore-keys: composer-${{ runner.os }}-
       - name: Initialise moodle-plugin-ci
         run: |
-          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
-          echo $(cd ci/bin; pwd) >> $GITHUB_PATH
-          echo $(cd ci/vendor/bin; pwd) >> $GITHUB_PATH
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci 4.5.13
+          (cd ci/bin && pwd) >> "$GITHUB_PATH"
+          (cd ci/vendor/bin && pwd) >> "$GITHUB_PATH"
           sudo locale-gen en_AU.UTF-8
       - name: Install Moodle, dependencies and plugin
         run: |
@@ -252,11 +257,8 @@ jobs:
         run: set -o pipefail; moodle-plugin-ci phpunit --fail-on-warning --fail-on-skipped --fail-on-incomplete --testdox 2>&1 | tee ci-logs/phpunit.log
       - name: PHPUnit tests of the adapters (slcmod_assign, slcmod_quiz)
         if: ${{ always() }}
-        run: |
-          set -o pipefail
-          for suite in slcmod_assign_testsuite slcmod_quiz_testsuite; do
-            moodle-plugin-ci phpunit --fail-on-warning --fail-on-skipped --fail-on-incomplete --testdox --testsuite $suite 2>&1 | tee -a ci-logs/phpunit-adapters.log
-          done
+        # From Moodle's main phpunit.xml, as in Main; a failing, missing or empty suite fails the step (#34).
+        run: bash plugin/tools/ci/adapter_suites.sh moodle ci-logs 2>&1 | tee ci-logs/phpunit-adapters.log; exit "${PIPESTATUS[0]}"
       - name: Collect error summary
         if: ${{ always() }}
         run: |
@@ -290,7 +292,7 @@ jobs:
           path: plugin
       - name: Prepare log directory
         run: mkdir -p ci-logs
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.2'
           ini-values: max_input_vars=5000
@@ -303,9 +305,9 @@ jobs:
           restore-keys: composer-${{ runner.os }}-
       - name: Initialise moodle-plugin-ci
         run: |
-          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
-          echo $(cd ci/bin; pwd) >> $GITHUB_PATH
-          echo $(cd ci/vendor/bin; pwd) >> $GITHUB_PATH
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci 4.5.13
+          (cd ci/bin && pwd) >> "$GITHUB_PATH"
+          (cd ci/vendor/bin && pwd) >> "$GITHUB_PATH"
           sudo locale-gen en_AU.UTF-8
       - name: Install Moodle, dependencies and plugin
         run: |
@@ -375,8 +377,69 @@ jobs:
           fi
           echo "Keine veralteten Dateien gefunden."
 
+
+  # The same four checks as in Main (#38), run on every push and pull request outside main. Their names carry the
+  # prefix "Development:": the ruleset "Required Quality Gates for main" requires the contexts "CI complete",
+  # "npm audit", "Static rules", "CodeQL" and "Workflow lint" from GitHub Actions, and the head commit of a pull
+  # request from development into main is the commit this workflow ran on after the push. With the same names, two
+  # check runs of each context would stand on that commit, and the lighter one of this workflow could stand for the
+  # full one of Main. None of these jobs takes part in "CI complete".
+  npm-audit:
+    name: "Development: npm audit"
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit every npm lockfile (development and CI tooling; the package ships no npm dependency)
+        run: bash tools/ci/npm_audit.sh tools/ci-local/jest-amd tests/playwright
+
+  static-rules:
+    name: "Development: Static rules"
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the pinned Semgrep
+        run: python -m pip install --disable-pip-version-check "semgrep==$(grep -oE '^VERSION=[0-9.]+' tools/ci/static_rules.sh | cut -d= -f2)"
+      - name: Rule set .semgrep/sideline.yml (self-test, then the shipped PHP and JavaScript/TypeScript)
+        run: bash tools/ci/static_rules.sh
+
+  codeql:
+    name: "Development: CodeQL"
+    runs-on: ubuntu-22.04
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialise CodeQL (JavaScript/TypeScript and the workflows; PHP is covered by "Static rules")
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: javascript-typescript, actions
+          config-file: ./.github/codeql/codeql-config.yml
+          tools: https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-linux64.tar.gz
+      - name: Analyse and upload to code scanning
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          output: codeql-sarif
+      - name: Every language analysed its files, and no alert
+        run: python3 tools/ci/codeql_check.py codeql-sarif javascript actions
+
+  workflow-lint:
+    name: "Development: Workflow lint"
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint with shellcheck over every workflow file
+        run: bash tools/ci/workflow_lint.sh
+
   ci-complete:
-    name: CI complete
+    name: "Development: CI complete"
     needs: [lint-php, codeanalysis, quality, phpunit, behat, stale-files]
     runs-on: ubuntu-22.04
     if: always()

@@ -107,7 +107,7 @@ php admin/cli/install_database.php --agree-license --adminpass='Admin-123!' --fu
 Für die tägliche Entwicklung (schneller als ein CI-Lauf):
 
 ```bash
-tools/mirror.sh /home/claude/moodle && cd /home/claude/moodle
+bash tools/mirror.sh /home/claude/moodle && cd /home/claude/moodle
 php admin/cli/upgrade.php --non-interactive
 php public/admin/tool/phpunit/cli/init.php && vendor/bin/phpunit --testsuite mod_sideline_testsuite
 ```
@@ -119,11 +119,11 @@ php public/admin/tool/phpunit/cli/init.php && vendor/bin/phpunit --testsuite mod
 ### 4.1 Einrichtung
 
 ```bash
-mkdir -p /tmp/claude-0/cd && cd /tmp/claude-0/cd && npx -y @puppeteer/browsers install chromedriver@153.0.8010.12
+mkdir -p /tmp/claude-0/cd && cd /tmp/claude-0/cd && npx -y @puppeteer/browsers install chromedriver@159.0.8154.112
 /home/claude/work/moodle-mod_sideline/tools/ci-local/setup.sh
 ```
 
-`setup.sh` installiert moodle-plugin-ci 4 nach `/opt/mpci/ci` (`composer create-project … moodlehq/moodle-plugin-ci ci ^4`, wie im Workflow). Dazu kommen drei Anpassungen an diesen Container. Keine davon ändert, was geprüft wird:
+`setup.sh` installiert moodle-plugin-ci nach `/opt/mpci/ci` in der Version, die `moodle-plugin-ci-main.yml` festlegt (0.4.7: 4.5.13, `composer create-project … moodlehq/moodle-plugin-ci ci 4.5.13`, wie im Workflow); weicht die installierte Version ab, installiert es neu. Dazu kommen drei Anpassungen an diesen Container. Keine davon ändert, was geprüft wird:
 
 | Hindernis | Lösung (`tools/ci-local/`) |
 |---|---|
@@ -209,7 +209,7 @@ bash tools/ci-local/js-checks.sh /home/claude/ci/503-pgsql-8.3/moodle    # nach 
 | ESLint mit Moodles Regeln für alle JS/TS-Dateien (`amd/src`, `js/esm/src`, `js/esm/tests`, `tests/js`, `tests/playwright`) | `npx eslint --max-warnings 0` |
 | Moodles React-Lint | `grunt eslint:react --max-lint-warnings=0` (vorher `grunt esm`: erzeugt `tsconfig.aliases.json` und die Jest-Aliase) |
 | TypeScript strikt, nur das Plugin | `tsc --noEmit` mit eingeschränktem `include` |
-| Jest React-Panel (mit axe) | `npx jest public/mod/sideline/js/esm/tests` (dazu `jest-axe@10.0.0`, `--no-save`) |
+| Jest React-Panel (mit axe) | `npx jest public/mod/sideline/js/esm/tests` (dazu `jest-axe@11.0.0`, `--no-save`) |
 | Jest AMD-Panel (mit axe) | `tests/js/jest.config.js` mit eigener Werkzeugkette, festgelegt durch `tools/ci-local/jest-amd/package-lock.json` und mit `npm ci` nach `$MPCI/jest-amd` installiert (Moodles Babel 7.17 ist zu alt für babel-jest 30); läuft außerhalb des Moodle-Baums, sonst findet Node Moodles `node_modules` zuerst. Ändert sich die Lockdatei, wird neu installiert. |
 | ESM-Bundle und AMD-Bundle aktuell | `grunt esm` und `grunt amd` neu bauen, mit der Quelle vergleichen |
 
@@ -222,6 +222,25 @@ cp public/mod/sideline/amd/build/* /home/claude/work/moodle-mod_sideline/amd/bui
 ```
 
 Das AMD-Bundle ist auf 4.5 und 5.3 byte-gleich, die CI kann es also auf jeder Version prüfen.
+
+## 5a. Prüfungen ohne Moodle-Site (#38)
+
+Die vier eigenständigen Prüfungen der Workflows, dazu die Paketdokumentation (#37) und die Negativfälle der Adapter (#34), auf einem Checkout mit Commit (für `git archive`):
+
+```bash
+python3 -m venv /opt/semgrep && /opt/semgrep/bin/pip install semgrep==1.180.0     # Version wie in tools/ci/static_rules.sh
+mkdir -p /opt/codeql && cd /opt/codeql && curl -L -o b.tgz https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-linux64.tar.gz && tar xzf b.tgz
+SEMGREP=/opt/semgrep/bin/semgrep TOOLS=/opt/wl bash tools/ci-local/static_checks.sh <checkout> /home/claude/ci/static
+```
+
+| Prüfung | Skript | Version | FAIL bei |
+|---|---|---|---|
+| `npm audit` | `tools/ci/npm_audit.sh` | npm der Node-22-Umgebung | jedem Advisory (alle und Produktion), fehlendem Lockfile, leerem Scan, `package.json` im Paket |
+| `Static rules` | `tools/ci/static_rules.sh`, `.semgrep/sideline.yml` | Semgrep 1.180.0 | jedem Befund, einer Regel, die im Selbsttest nicht anschlägt, gescannten ≠ erwarteten Dateien |
+| `CodeQL` | `tools/ci-local/codeql.sh`, `tools/ci/codeql_check.py` | Bundle 2.27.6, `security-extended` | fehlendem SARIF, keiner extrahierten Datei, keiner Regel, jedem Ergebnis |
+| `Workflow lint` | `tools/ci/workflow_lint.sh` | actionlint 1.7.11, shellcheck 0.11.0 (Prüfsummen im Skript) | jedem Befund |
+
+`workflow_lint.sh` lädt die beiden Werkzeuge nach `TOOLS` (Voreinstellung `/tmp/workflow-lint`) und prüft die Prüfsumme; liegen sie dort schon, wird nichts geladen. Ergebnis je Zeile in `static-rc.txt`.
 
 ## 6. Browser-Journeys und Lasttest
 
@@ -246,7 +265,7 @@ Ab 5.1 muss `pcov.directory` auf `public/mod/sideline` zeigen, sonst misst pcov 
 Reihenfolge, ohne Ausnahme:
 
 1. Version in `version.php` anheben: **Datum plus laufende Nummer** (`JJJJMMTTNN`, am selben Tag `…00`, `…01`, `…02`), immer höher als die zuletzt ausgelieferte, auch bei kleinen Änderungen. Jede Änderung unter `db/` (Tabellen, Caches, Aufgaben, Rechte, Ereignisse, Dienste) braucht eine höhere Nummer, sonst liest Moodle sie beim Update nicht ein (#29). Die Adapter nur, wenn sie sich ändern; es gibt keinen Versionsgleichlauf.
-2. `docs/CHANGELOG.md` ergänzen. Entfernte oder verschobene Dateien in `db/removed_files.txt` eintragen.
+2. `CHANGES.md` (im Paket) ergänzen, bei Hinweisen für Betrieb und Upgrade auch `README.md`. Entfernte oder verschobene Dateien in `db/removed_files.txt` eintragen.
 3. ZIP bauen: volle Codebase ohne `.git`, `node_modules`, `test-results`, `playwright-report`. Name `<Plugintyp>_<Pluginname>-<Versionsnummer>.zip`, also `mod_sideline-2026110900.zip` (ab 0.4.3; vorher `mod_sideline-<release>.zip`), Wurzelordner `sideline/`. Die Versionsnummer ist Datum plus laufende Nummer (`JJJJMMTTNN`).
 4. ZIP in ein leeres Verzeichnis entpacken und daraus mit `checkout.sh` den GitHub-Checkout bauen (Abschnitt 4.2). Meldet `checkout.sh` eine ignorierte Datei, ist `.gitignore` zu korrigieren.
 5. Auf diesem Checkout: die Matrix aus Abschnitt 4.3, `js-checks.sh` mit leerem `MPCI`, `upgrade.sh` mit den acht Zellen des Upgrade-Jobs, `playwright.sh` auf 4.5 und 5.3. Bei Änderungen an Namensprüfung, Import oder Gruppenpfad zusätzlich `tools/bench_names.php` (auch mit `--siteusers=1000000`, gibt den Ausführungsplan aus), `tools/bench_import.php`, `tools/bench_groups.php` (auch mit `--events=viewed,active,completed,passed,improved`) auf PostgreSQL und MariaDB (Workflow `bench.yml`); bei Änderungen an der Suche nach KI-Einträgen ohne Instanz `tools/bench_legacy_ai.php` (0, 10 000 und 1 000 000 Einträge, gibt den Plan aus). Nach dem Upgrade einer Website: `php mod/sideline/cli/privacy_check.php`.
@@ -289,6 +308,6 @@ Reihenfolge, ohne Ausnahme:
 
 ## 10. Verifikationsstand
 
-Stand 11.11.2026, Version 0.4.6 (`2026111101`): siehe `docs/ISSUE_NACHWEISE_0.4.6.md` und `docs/ISSUE_NACHWEISE_0.4.3.md`. Alle Läufe dort liefen auf dem GitHub-Checkout (`checkout.sh`) des entpackten Auslieferungs-ZIP.
+Stand 31.12.2026, Version 0.4.7 (`2026123100`): siehe `docs/ISSUE_NACHWEISE_0.4.7.md` (Qualitätsmatrix mit Werkzeugversion, Stand, Umfang, Exit-Code, Laufzeit und Protokoll je Prüfung) und `docs/ISSUE_NACHWEISE_0.4.3.md`. Alle Läufe dort liefen auf dem GitHub-Checkout (`checkout.sh`) des entpackten Auslieferungs-ZIP.
 
 Nicht lokal nachgebildet: der Selenium-Container (stattdessen ChromeDriver mit demselben Chromium, Profil `chrome`) und die GitHub-Dienste für PostgreSQL und MariaDB (stattdessen lokale Server derselben Hauptversionen).

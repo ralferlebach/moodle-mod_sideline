@@ -1,0 +1,171 @@
+# Static rules of mod_sideline (#38, required check "Static rules"). Run by tools/ci/static_rules.sh with a pinned
+# Semgrep; every finding fails the check, whatever its severity. Scope: the code that ships and runs in Moodle
+# (PHP and the JavaScript/TypeScript of both panels); tests, developer tools and Moodle's own code are out of scope.
+# A finding that is accepted needs a "nosemgrep: <rule id>" comment with the reason on the same line.
+#
+# CodeQL (required check "CodeQL") covers JavaScript/TypeScript and the workflows; it does not support PHP, so the
+# PHP rules here are the static analysis of PHP beyond Moodle's code checker (phpcs).
+rules:
+  - id: sideline-superglobal-input
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Request data read past Moodle's parameter API. Use required_param()/optional_param() with a PARAM_* type, or a
+      moodleform, so that the value is cleaned and typed.
+    pattern-either:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $_FILES
+
+  - id: sideline-code-execution
+    languages: [php]
+    severity: ERROR
+    message: Code or commands executed from a string. Never needed by the plugin; remove it.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: create_function(...)
+      - pattern: assert($X)
+      - pattern: exec(...)
+      - pattern: shell_exec(...)
+      - pattern: system(...)
+      - pattern: passthru(...)
+      - pattern: popen(...)
+      - pattern: proc_open(...)
+      - pattern: pcntl_exec(...)
+
+  - id: sideline-unserialize
+    languages: [php]
+    severity: ERROR
+    message: unserialize() can instantiate objects from stored data. Store JSON and use json_decode().
+    pattern: unserialize(...)
+
+  - id: sideline-raw-http
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Outgoing HTTP past Moodle's \curl class (proxy, security helper, blocked hosts). The plugin sends data out only
+      through Moodle's AI subsystem.
+    pattern-either:
+      - pattern: curl_init(...)
+      - pattern: fsockopen(...)
+      - pattern: stream_socket_client(...)
+      - pattern: file_get_contents("=~/^https?:/", ...)
+
+  - id: sideline-raw-param
+    languages: [php]
+    severity: WARNING
+    message: >-
+      A request parameter without cleaning (PARAM_RAW). Use the narrowest PARAM_* type; raw input needs a reason in a
+      nosemgrep comment.
+    pattern-either:
+      - pattern: optional_param($N, $D, PARAM_RAW)
+      - pattern: required_param($N, PARAM_RAW)
+      - pattern: optional_param($N, $D, PARAM_RAW_TRIMMED)
+      - pattern: required_param($N, PARAM_RAW_TRIMMED)
+
+  - id: sideline-sql-from-request
+    languages: [php]
+    severity: ERROR
+    mode: taint
+    message: >-
+      A request parameter reaches the SQL text. Pass it as a bound parameter (?, :name, get_in_or_equal()) instead.
+    pattern-sources:
+      - pattern: optional_param(...)
+      - pattern: required_param(...)
+      - pattern: optional_param_array(...)
+      - pattern: required_param_array(...)
+    pattern-sanitizers:
+      - pattern: (int) $X
+      - pattern: intval(...)
+      - pattern: clean_param($X, PARAM_INT)
+      - pattern: $DB->get_in_or_equal(...)
+      - pattern: $DB->sql_like_escape(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB->execute($SQL, ...)
+              - pattern: $DB->get_records_sql($SQL, ...)
+              - pattern: $DB->get_record_sql($SQL, ...)
+              - pattern: $DB->get_recordset_sql($SQL, ...)
+              - pattern: $DB->get_field_sql($SQL, ...)
+              - pattern: $DB->get_fieldset_sql($SQL, ...)
+              - pattern: $DB->count_records_sql($SQL, ...)
+              - pattern: $DB->record_exists_sql($SQL, ...)
+              - pattern: $DB->get_records_select($T, $SQL, ...)
+              - pattern: $DB->count_records_select($T, $SQL, ...)
+              - pattern: $DB->delete_records_select($T, $SQL, ...)
+              - pattern: $DB->set_field_select($T, $F, $V, $SQL, ...)
+          - focus-metavariable: $SQL
+
+  - id: sideline-output-from-request
+    languages: [php]
+    severity: ERROR
+    mode: taint
+    message: >-
+      A request parameter is printed without escaping. Use s(), format_string() or format_text() (or a template).
+    pattern-sources:
+      - pattern: optional_param(...)
+      - pattern: required_param(...)
+    pattern-sanitizers:
+      - pattern: s(...)
+      - pattern: p(...)
+      - pattern: format_string(...)
+      - pattern: format_text(...)
+      - pattern: htmlspecialchars(...)
+      - pattern: json_encode(...)
+      - pattern: (int) $X
+      - pattern: intval(...)
+      - pattern: new moodle_url(...)
+      - pattern: html_writer::$M(...)
+      - pattern: $OUTPUT->$M(...)
+    pattern-sinks:
+      - pattern: echo ...;
+      - pattern: print(...)
+
+  - id: sideline-include-from-request
+    languages: [php]
+    severity: ERROR
+    mode: taint
+    message: A request parameter decides which file is included.
+    pattern-sources:
+      - pattern: optional_param(...)
+      - pattern: required_param(...)
+    pattern-sinks:
+      - pattern: require $X;
+      - pattern: require_once $X;
+      - pattern: include $X;
+      - pattern: include_once $X;
+      - pattern: require($X)
+      - pattern: require_once($X)
+      - pattern: include($X)
+      - pattern: include_once($X)
+
+  - id: sideline-redirect-from-request
+    languages: [php]
+    severity: ERROR
+    mode: taint
+    message: An open redirect. Build the target with new moodle_url() from a local path and typed parameters.
+    pattern-sources:
+      - pattern: optional_param($N, $D, PARAM_URL)
+      - pattern: required_param($N, PARAM_URL)
+      - pattern: optional_param($N, $D, PARAM_RAW)
+      - pattern: required_param($N, PARAM_RAW)
+    pattern-sinks:
+      - pattern: redirect($X, ...)
+
+  - id: sideline-js-html-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      HTML is written from a string. Use text content, React elements or Moodle's templates; strings from the server
+      may contain user text.
+    pattern-either:
+      - pattern: $E.innerHTML = $X
+      - pattern: $E.outerHTML = $X
+      - pattern: $E.insertAdjacentHTML(...)
+      - pattern: document.write(...)
+      - pattern: <$T dangerouslySetInnerHTML={...} />
+      - pattern: eval(...)
+      - pattern: new Function(...)

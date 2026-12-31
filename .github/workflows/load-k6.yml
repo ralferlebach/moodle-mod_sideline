@@ -23,6 +23,10 @@ on:
         description: Seeded learners
         default: '50'
 
+# The token of every job may read the repository, nothing more, unless a job asks for more (#38).
+permissions:
+  contents: read
+
 jobs:
   k6:
     runs-on: ubuntu-24.04
@@ -48,7 +52,7 @@ jobs:
           path: plugin
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: pgsql, gd, intl, zip, soap, mbstring, curl, xml, exif, sodium
@@ -78,7 +82,7 @@ jobs:
           sed -n "s/^export \([A-Z_]*\)='\(.*\)'$/\L\1\E=\2/p" /tmp/seed.env >> "$GITHUB_OUTPUT"
 
       - name: Set up k6
-        uses: grafana/setup-k6-action@v1
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
 
       - name: Run the load test and check the server state
         run: |
@@ -86,7 +90,7 @@ jobs:
           # Started in THIS step, bound to 127.0.0.1 (localhost may resolve to ::1, where the server
           # does not listen), with several workers so that parallel requests do not serialise.
           PHP_CLI_SERVER_WORKERS=8 php -S 127.0.0.1:8000 -t "$web" > /tmp/moodle-server.log 2>&1 &
-          for i in $(seq 1 40); do
+          for _ in $(seq 1 40); do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$WWWROOT/login/index.php" || true)
             [ "$code" = "200" ] && break
             sleep 3

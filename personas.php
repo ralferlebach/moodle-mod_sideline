@@ -37,9 +37,23 @@ admin_externalpage_setup('mod_sideline_personas');
 require_capability('mod/sideline:managepersonas', context_system::instance());
 $url = new moodle_url('/mod/sideline/personas.php');
 
-if (in_array($action, ['approve', 'revoke'], true) && $id && confirm_sesskey()) {
-    persona_manager::set_status($id, $action === 'approve' ? persona_manager::APPROVED : persona_manager::REVOKED, (int) $USER->id);
-    redirect($url);
+// Approving and revoking (#36): only a POST with a valid session key changes the status, and only of an existing
+// persona that is not already in that status. A GET (an old link, a bookmark) changes nothing.
+if (in_array($action, ['approve', 'revoke'], true) && data_submitted()) {
+    require_sesskey();
+    $persona = $DB->get_record('sideline_persona', ['id' => $id]);
+    $status = $action === 'approve' ? persona_manager::APPROVED : persona_manager::REVOKED;
+    if (!$persona || $persona->status === $status) {
+        throw new moodle_exception('invalidrecordunknown', 'error');
+    }
+    persona_manager::set_status((int) $persona->id, $status, (int) $USER->id);
+    redirect(
+        $url,
+        get_string('persona_status_changed', 'mod_sideline', (object) ['name' => format_string($persona->name),
+            'status' => get_string('personastatus_' . $status, 'mod_sideline')]),
+        null,
+        \core\output\notification::NOTIFY_SUCCESS
+    );
 }
 
 if ($action === 'preview') {
@@ -51,6 +65,9 @@ if ($action === 'preview') {
     }
     $now = time();
     if ($builtin !== '') {
+        if (!in_array($builtin, persona_registry::builtin_keys(), true)) {
+            throw new moodle_exception('invalidrecordunknown', 'error');
+        }
         $preview = persona_preview::for_builtin($builtin, $lang);
         $title = get_string('persona_' . $builtin, 'mod_sideline');
     } else {
@@ -63,9 +80,13 @@ if ($action === 'preview') {
     $PAGE->set_url($here);
 
     $sample = null;
-    $generator = new \mod_sideline\local\ai\core_text_generator();
+    // The stand-in of the provider in Behat, as for learner texts (ai_gateway), so that a scenario counts the prompts.
+    $generator = \mod_sideline\local\ai\behat_text_generator::enabled()
+        ? new \mod_sideline\local\ai\behat_text_generator() : new \mod_sideline\local\ai\core_text_generator();
     $aiavailable = persona_preview::ai_available($generator, (int) $USER->id, $now);
-    if ($aiavailable && optional_param('generate', 0, PARAM_BOOL) && confirm_sesskey()) {
+    // An AI sample is generated only on the button's POST with a valid session key (#36), never on a GET.
+    if ($aiavailable && optional_param('generate', 0, PARAM_BOOL) && data_submitted()) {
+        require_sesskey();
         $sample = $preview->ai_sample(new \mod_sideline\local\ai\ai_gateway($generator), (int) $USER->id, $lang, $now);
     }
 
@@ -92,7 +113,7 @@ if ($action === 'preview') {
         echo $OUTPUT->notification(get_string('persona_preview_noai', 'mod_sideline'), 'warning');
     } else if ($sample === null) {
         echo $OUTPUT->single_button(
-            new moodle_url($here, ['generate' => 1, 'sesskey' => sesskey()]),
+            new moodle_url($here, ['generate' => 1]),
             get_string('persona_preview_generate', 'mod_sideline'),
             'post'
         );
@@ -147,19 +168,18 @@ foreach ($DB->get_records('sideline_persona', null, 'shortname') as $p) {
             get_string('persona_preview', 'mod_sideline')
         ),
     ];
-    if ($p->status !== persona_manager::APPROVED) {
-        $links[] = html_writer::link(
-            new moodle_url($url, ['action' => 'approve', 'id' => $p->id, 'sesskey' => sesskey()]),
-            get_string('persona_approve', 'mod_sideline')
-        );
-    } else {
-        $links[] = html_writer::link(
-            new moodle_url($url, ['action' => 'revoke', 'id' => $p->id, 'sesskey' => sesskey()]),
-            get_string('persona_revoke', 'mod_sideline')
-        );
-    }
+    // Status changes are buttons of a POST form, named with the persona (#36).
+    $change = $p->status !== persona_manager::APPROVED ? 'approve' : 'revoke';
+    $name = format_string($p->name, true, ['escape' => false]);
+    $button = $OUTPUT->render(new single_button(
+        new moodle_url($url, ['action' => $change, 'id' => $p->id]),
+        get_string('persona_' . $change, 'mod_sideline'),
+        'post',
+        single_button::BUTTON_SECONDARY,
+        ['aria-label' => get_string('persona_' . $change . '_label', 'mod_sideline', $name)]
+    ));
     $table->data[] = [s($p->shortname), format_string($p->name), (int) $p->version,
-        get_string('personastatus_' . $p->status, 'mod_sideline'), implode(' · ', $links)];
+        get_string('personastatus_' . $p->status, 'mod_sideline'), implode(' · ', $links) . ' ' . $button];
 }
 echo html_writer::table($table);
 echo $OUTPUT->single_button(new moodle_url($url, ['action' => 'edit']), get_string('persona_add', 'mod_sideline'), 'get');

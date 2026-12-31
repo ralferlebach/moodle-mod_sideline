@@ -174,7 +174,7 @@ final class legacy_ai_entries_test extends \advanced_testcase {
         $this->assertSame((int) $this->student->id, $listed[$legacy]->userid);
         $this->assertSame(\core_text::strlen(self::generation()), $listed[$legacy]->length);
         $this->assertSame(
-            ['registerid', 'textid', 'userid', 'timecreated', 'kind', 'length'],
+            ['registerid', 'textid', 'userid', 'timecreated', 'kind', 'length', 'context', 'sidelineid'],
             array_keys((array) $listed[$legacy]),
             'Nothing of the content'
         );
@@ -227,7 +227,7 @@ final class legacy_ai_entries_test extends \advanced_testcase {
         $usercontext = (int) \context_user::instance($this->student->id)->id;
         $this->entry(self::generation(), (int) $this->student->id, $usercontext, time() - 1000);
         $this->assertSame(
-            ['count' => 0, 'complete' => true, 'windows' => 0, 'lastid' => 0, 'maxid' => 0],
+            ['count' => 0, 'complete' => true, 'windows' => 0, 'lastid' => 0, 'maxid' => 0, 'legacy' => 0],
             legacy_ai_entries::count()
         );
         $this->assertSame([], legacy_ai_entries::candidates());
@@ -283,9 +283,11 @@ final class legacy_ai_entries_test extends \advanced_testcase {
         $this->assertSame($this->since, legacy_ai_entries::since(), 'Settings read before the database fails');
         $realdb = $DB;
         try {
-            $DB = $this->getMockBuilder(get_class($realdb))->onlyMethods(['get_record_sql', 'get_manager'])->getMock();
+            $DB = $this->getMockBuilder(get_class($realdb))
+                ->onlyMethods(['get_record_sql', 'count_records', 'get_manager'])->getMock();
             $DB->method('get_manager')->willReturn($realdb->get_manager());
             $DB->method('get_record_sql')->willThrowException(new \dml_read_exception('timeout'));
+            $DB->method('count_records')->willThrowException(new \dml_read_exception('timeout'));
             [, $result, $detail] = $check->invoke(null, 60);
         } finally {
             $DB = $realdb;

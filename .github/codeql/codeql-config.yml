@@ -1,0 +1,18 @@
+# CodeQL (#38, required check "CodeQL"): the repository's own JavaScript/TypeScript and its workflows.
+# PHP is not a CodeQL language; the PHP sources are covered by "Static rules" (.semgrep/sideline.yml) and Moodle's
+# code checker. Built bundles and installed packages are generated code, not sources of this repository.
+name: mod_sideline
+queries:
+  - uses: security-extended
+paths:
+  - amd/src
+  - js/esm/src
+  - js/esm/tests
+  - tests/js
+  - tests/playwright
+  - tests/load
+  - .github/workflows
+paths-ignore:
+  - amd/build
+  - js/esm/build
+  - '**/node_modules'

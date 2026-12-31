@@ -386,6 +386,7 @@
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="actionid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="ai_action_register.id"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="origin" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="call" SEQUENCE="false" COMMENT="call: recorded by the call itself from its answer; legacy: by the upgrade from a release before 0.4.1, from the prompt's form only, so not established"/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
@@ -394,6 +395,7 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="actionid" UNIQUE="true" FIELDS="actionid"/>
+        <INDEX NAME="origin" UNIQUE="false" FIELDS="origin"/>
       </INDEXES>
     </TABLE>
   </TABLES>

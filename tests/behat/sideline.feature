@@ -82,7 +82,7 @@ Feature: Sideline Learning Coach
       | Style instruction (English) | You are a calm chess coach.           |
     And I press "Save changes"
     Then I should see "Draft"
-    And I click on "Approve" "link"
+    And I click on "Approve" "button" in the "Chess coach" "table_row"
     Then I should see "Approved"
 
   Scenario: Administrators preview a draft persona with invented data only

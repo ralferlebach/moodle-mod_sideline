@@ -35,6 +35,13 @@ namespace mod_sideline\local\ai;
  * The register row itself, with time, provider and token numbers, stays, as it does after the subsystem's own
  * deletion. The person's acceptance of the AI policy is not touched.
  *
+ * Records of origin of two kinds (field origin, #35): "call", written by the call itself from its answer, and
+ * "legacy", written by the upgrade from a release before 0.4.1 from the prompt's form alone, which does not
+ * establish the origin. Withdrawal, retention and the deletion of an instance empty only entries of the first kind.
+ * Entries of the second kind are emptied only as a set the administrator confirmed (legacy_ai_entries, D3d); a
+ * request through the privacy API removes their records of origin, and the AI subsystem's own privacy provider,
+ * part of the same request, deletes the entries.
+ *
  * @package    mod_sideline
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -140,15 +147,71 @@ class ai_records {
         return 1;
     }
 
+    /** @var string Origin recorded by the call itself. */
+    public const ORIGIN_CALL = 'call';
+
+    /** @var string Origin inferred by the upgrade from a release before 0.4.1, not established (#35). */
+    public const ORIGIN_LEGACY = 'legacy';
+
     /**
-     * Empty what the subsystem kept of an instance's calls, for some people or for everybody.
+     * Empty what the subsystem kept of an instance's calls, for some people or for everybody: withdrawal and
+     * deletion of the instance.
      *
-     * Idempotent: the records of origin are deleted with it, a second call finds nothing.
+     * Only entries whose origin the call recorded itself; those of the upgrade from a release before 0.4.1 stay,
+     * with their records of origin, for the administrator's decision (#35). Idempotent: the records of origin are
+     * deleted with it, a second call finds nothing.
      *
      * @param int $sidelineid Instance id.
      * @param int[]|null $userids Users, or null for every user of the instance.
      */
     public static function forget(int $sidelineid, ?array $userids = null): void {
+        $where = self::instance_select($sidelineid, $userids);
+        if ($where !== null) {
+            self::forget_select($where[0] . ' AND origin = :origin', $where[1] + ['origin' => self::ORIGIN_CALL]);
+        }
+    }
+
+    /**
+     * A request through the privacy API (export and deletion of the plugin's data): as forget(), and the records of
+     * origin of entries from before 0.4.1 are deleted as well, without emptying the entries. They are the
+     * subsystem's data; its own privacy provider is part of the same request and deletes them for the same people
+     * and contexts (#35).
+     *
+     * @param int $sidelineid Instance id.
+     * @param int[]|null $userids Users, or null for every user of the instance.
+     */
+    public static function forget_for_privacy_request(int $sidelineid, ?array $userids = null): void {
+        global $DB;
+
+        self::forget($sidelineid, $userids);
+        $where = self::instance_select($sidelineid, $userids);
+        if ($where !== null) {
+            $DB->delete_records_select('sideline_aicall', $where[0], $where[1]);
+        }
+    }
+
+    /**
+     * Retention: empty what the subsystem kept of the plugin's calls older than a moment, in every instance.
+     *
+     * Only entries whose origin the call recorded itself (#35). The subsystem itself never deletes. The register
+     * rows (time, provider, tokens) stay, as after its own deletion.
+     *
+     * @param int $before Calls attributed before this time.
+     * @return int Number of emptied entries.
+     */
+    public static function forget_older_than(int $before): int {
+        return self::forget_select('timecreated < :before AND origin = :origin', ['before' => $before,
+            'origin' => self::ORIGIN_CALL]);
+    }
+
+    /**
+     * Condition on sideline_aicall for an instance and some or all of its users.
+     *
+     * @param int $sidelineid Instance id.
+     * @param int[]|null $userids Users, or null for every user.
+     * @return array|null [select, params], or null for an empty list of users.
+     */
+    private static function instance_select(int $sidelineid, ?array $userids): ?array {
         global $DB;
 
         $select = 'sidelineid = :sid';
@@ -156,25 +219,13 @@ class ai_records {
         if ($userids !== null) {
             $userids = array_values(array_unique(array_map('intval', $userids)));
             if (!$userids) {
-                return;
+                return null;
             }
             [$insql, $inparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
             $select .= " AND userid $insql";
             $params += $inparams;
         }
-        self::forget_select($select, $params);
-    }
-
-    /**
-     * Retention: empty what the subsystem kept of the plugin's calls older than a moment, in every instance.
-     *
-     * The subsystem itself never deletes. The register rows (time, provider, tokens) stay, as after its own deletion.
-     *
-     * @param int $before Calls attributed before this time.
-     * @return int Number of emptied entries.
-     */
-    public static function forget_older_than(int $before): int {
-        return self::forget_select('timecreated < :before', ['before' => $before]);
+        return [$select, $params];
     }
 
     /**

@@ -10,10 +10,11 @@
 /.gitignore         export-ignore
 /makefile           export-ignore
 /phpcs.xml          export-ignore
+/.semgrep           export-ignore
 
 # --- Never distribute: internal documentation -----------------------------
 # Working notes, session logs and planning material are not product docs.
-# README.md and CHANGELOG.md ship (they are top level).
+# README.md (operation, upgrade, retention, privacy) and CHANGES.md (history) ship: they are top level (#37).
 /docs               export-ignore
 
 # --- Never distribute: developer tooling ----------------------------------

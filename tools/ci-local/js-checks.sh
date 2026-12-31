@@ -32,7 +32,7 @@ step tsc npx tsc --noEmit -p tsconfig.sideline.json
 rm -f tsconfig.sideline.json
 # jest-axe is no Moodle dependency; without it the axe test of the React panel is skipped. Same version as in
 # the pinned AMD toolchain.
-[[ -d node_modules/jest-axe ]] || npm install --no-save --no-progress --no-audit --no-fund jest-axe@10.0.0 > /dev/null 2>&1
+[[ -d node_modules/jest-axe ]] || npm install --no-save --no-progress --no-audit --no-fund jest-axe@11.0.0 > /dev/null 2>&1
 step jest-react npx jest $P/js/esm/tests
 # The AMD tests need a newer Babel than Moodle's own (7.17): own toolchain, pinned by tools/ci-local/jest-amd
 # (package.json and package-lock.json), installed outside the Moodle tree and run from SRC so that Node does not

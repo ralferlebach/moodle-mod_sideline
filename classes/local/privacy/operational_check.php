@@ -108,7 +108,8 @@ class operational_check {
     }
 
     /**
-     * Entries of releases before 0.4.3 that belong to no instance and that only the administrator can empty.
+     * Entries of releases before 0.4.3 that belong to no instance, and entries whose origin the upgrade from before 0.4.1
+     * inferred (#35): only the administrator empties them.
      *
      * @param int $budget Seconds the count may take.
      * @return array
@@ -125,9 +126,12 @@ class operational_check {
             return [$name, self::WARN, "at least $found; the count stopped after $budget s at register id "
                 . "{$count['lastid']} of {$count['maxid']}; run again with a larger --budget"];
         }
+        $legacy = $count['legacy'];
         return [$name, $found ? self::WARN : self::OK, $found
-            ? "$found entries of releases before 0.4.3 in users' contexts; a withdrawal cannot reach them; "
-                . 'list them with --list-unattributed, empty them with --empty-unattributed --confirm=<code>'
+            ? ($found - $legacy) . " entries of releases before 0.4.3 in users' contexts and $legacy in activities' "
+                . 'contexts with an origin inferred by the upgrade from before 0.4.1; no withdrawal, retention or '
+                . 'deletion empties them; list them with --list-unattributed, then --empty-unattributed or '
+                . '--keep-unattributed with --confirm=<code>'
             : 'none'];
     }
 

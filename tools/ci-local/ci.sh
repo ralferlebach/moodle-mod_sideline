@@ -5,7 +5,7 @@
 # Usage: tools/ci-local/ci.sh <MOODLE_BRANCH> <pgsql|mariadb> <php-version> [steps]
 #   steps: "all" (default) or a list such as "install codechecker phpunit adapters race".
 #   SRC=<dir>  plugin to test (default: this working copy; for the release check the unpacked ZIP).
-# Results: $CI_WORK/<tag>/ci-logs/rc.txt (one "step rc=N" line per step) and one log per step.
+# Results: $CI_WORK/<tag>/ci-logs/rc.txt (one "step rc=N seconds=S" line per step, versions.txt with the tool versions) and one log per step.
 #
 # Differences to GitHub, none of which changes what is checked:
 #   - Moodle is cloned from the local tree of the branch when there is one (file://), else from GitHub
@@ -37,15 +37,22 @@ DBNAME=ci_${TAG//[-.]/_}
 want() { [[ $STEPS == all || " $STEPS " == *" $1 "* ]]; }
 run() {
     local name=$1; shift
+    local start=$SECONDS
     "$@" > "ci-logs/$name.log" 2>&1
     local rc=$?
-    echo "$name rc=$rc" | tee -a ci-logs/rc.txt
+    # One line per step for the quality matrix: exit code and run time (#38, delivery standard).
+    echo "$name rc=$rc seconds=$((SECONDS - start))" | tee -a ci-logs/rc.txt
     [[ $rc -ne 0 ]] && tail -40 "ci-logs/$name.log"
     return 0
 }
 
 if want install; then
+    mkdir -p "$W"
+    { echo "moodle-plugin-ci $(moodle-plugin-ci --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+      echo "php $("$PB/php" -r 'echo PHP_VERSION;')"; echo "branch $BRANCH"; echo "db $DB"; } > "$W/versions.txt.new"
+    mv "$W/versions.txt.new" /tmp/claude-0/versions-$TAG.txt
     rm -rf "$W"; mkdir -p "$W/ci-logs" "$W/plugin"
+    mv /tmp/claude-0/versions-$TAG.txt "$W/ci-logs/versions.txt"
     # A clean checkout of the plugin, as actions/checkout gives it: no node_modules, no run artefacts.
     (cd "$SRC" && tar --exclude=.git --exclude=node_modules --exclude=test-results --exclude=playwright-report \
         --exclude=.pw-env -cf - .) | tar -xf - -C "$W/plugin"
@@ -76,11 +83,8 @@ want mustache && run mustache moodle-plugin-ci mustache
 want grunt && run grunt moodle-plugin-ci grunt --max-lint-warnings 0
 want phpunit && run phpunit moodle-plugin-ci phpunit --fail-on-warning --fail-on-skipped --fail-on-incomplete
 if want adapters; then
-    # As on GitHub: from Moodle's main phpunit.xml, where the suites of the adapters are; a suite without a test fails.
-    run adapters bash -c 'for s in slcmod_assign_testsuite slcmod_quiz_testsuite; do
-        (cd moodle && php vendor/bin/phpunit --fail-on-warning --fail-on-skipped --fail-on-incomplete --testdox \
-            --testsuite $s) > ci-logs/phpunit-$s.log 2>&1; rc=$?; cat ci-logs/phpunit-$s.log
-        [[ $rc -eq 0 ]] && grep -qE "^OK \([1-9][0-9]* tests?," ci-logs/phpunit-$s.log || { echo "FAIL $s"; exit 1; }; done'
+    # As on GitHub (the same script): from Moodle's main phpunit.xml; a failing, missing or empty suite fails (#34).
+    run adapters bash "$W/$web/mod/sideline/tools/ci/adapter_suites.sh" moodle ci-logs
 fi
 if want race; then
     # The races need a site of their own (main tables next to the PHPUnit and Behat ones), as on GitHub.

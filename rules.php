@@ -45,9 +45,34 @@ $PAGE->set_title(get_string('rules_manage', 'mod_sideline'));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->activityheader->disable();
 
-if ($action === 'delete' && $ruleid && confirm_sesskey()) {
-    rule_store::delete($sideline, $ruleid);
-    redirect($url);
+// Deleting (#36): the link only opens a confirmation (GET never changes anything); the rule is deleted by the
+// confirmation's POST with a valid session key, and only a rule of this instance.
+if (in_array($action, ['delete', 'dodelete'], true)) {
+    $rule = $DB->get_record('sideline_rule', ['id' => $ruleid, 'sidelineid' => $sideline->id]);
+    if (!$rule) {
+        throw new moodle_exception('invalidrecordunknown', 'error');
+    }
+    $key = s($rule->rulekey);
+    if ($action === 'dodelete' && data_submitted()) {
+        require_sesskey();
+        rule_store::delete($sideline, (int) $rule->id);
+        redirect($url, get_string('rule_deleted', 'mod_sideline', $key), null, \core\output\notification::NOTIFY_SUCCESS);
+    }
+    $PAGE->set_url(new moodle_url($url, ['action' => 'delete', 'ruleid' => $rule->id]));
+    echo $OUTPUT->header();
+    echo $OUTPUT->heading(get_string('rules_manage', 'mod_sideline'));
+    echo $OUTPUT->confirm(
+        get_string('rule_delete_confirm', 'mod_sideline', $key),
+        new single_button(
+            new moodle_url($url, ['action' => 'dodelete', 'ruleid' => $rule->id, 'sesskey' => sesskey()]),
+            get_string('delete'),
+            'post',
+            single_button::BUTTON_DANGER
+        ),
+        new single_button($url, get_string('cancel'), 'get')
+    );
+    echo $OUTPUT->footer();
+    exit;
 }
 
 if ($action === 'edit') {
@@ -115,8 +140,9 @@ $table->head = [get_string('rulekey', 'mod_sideline'), get_string('enabled', 'mo
 foreach (rule_store::definitions((int) $sideline->id, false) as $rule) {
     $edit = html_writer::link(new moodle_url($url, ['action' => 'edit', 'ruleid' => $rule['id']]), get_string('edit'));
     $delete = html_writer::link(
-        new moodle_url($url, ['action' => 'delete', 'ruleid' => $rule['id'], 'sesskey' => sesskey()]),
-        get_string('delete')
+        new moodle_url($url, ['action' => 'delete', 'ruleid' => $rule['id']]),
+        get_string('delete'),
+        ['aria-label' => get_string('rule_delete_label', 'mod_sideline', s($rule['key']))]
     );
     $table->data[] = [s($rule['key']), $rule['enabled'] ? get_string('yes') : get_string('no'), $edit . ' · ' . $delete];
 }

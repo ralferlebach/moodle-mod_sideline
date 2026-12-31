@@ -132,9 +132,9 @@ $check('stopped sharing removes the day count', !$DB->record_exists('sideline_da
     'userid' => $member->id]));
 
 // AI calls of the old release: attributed when the old release registered them in the activity's context and the
-// prompt has the plugin's form (upgrade step 2026110302), or when it recorded the origin itself (0.4.2 and later);
-// never an entry of another plugin or of the editor in the same activity context; a withdrawal empties only what
-// belongs to the instance.
+// prompt has the plugin's form (upgrade step 2026110302, origin "legacy" since 0.4.7, #35), or when it recorded the
+// origin itself (0.4.2 and later, origin "call"); never an entry of another plugin or of the editor in the same activity
+// context; a withdrawal empties only entries with an established origin.
 $sidelineprompt = $DB->get_record_select(
     'ai_action_generate_text',
     $DB->sql_like('prompt', '?'),
@@ -179,14 +179,51 @@ $check(
     'AI entry of the editor in the activity context never attributed',
     !in_array($editorregister, array_map('intval', $attributed), true)
 );
+$before041 = !$is041 && $from < 2026110302;
+$origin = static function (int $registerid) use ($DB): string {
+    return (string) $DB->get_field('sideline_aicall', 'origin', ['actionid' => $registerid]);
+};
+$text = static function (int $registerid) use ($DB): string {
+    return (string) $DB->get_field_sql(
+        'SELECT t.generatedcontent FROM {ai_action_generate_text} t JOIN {ai_action_register} r ON r.actionid = t.id
+          WHERE r.id = ?',
+        [$registerid]
+    );
+};
 $check(
-    $is041 ? 'AI entry of 0.4.1 in the user context stays unattributed' : 'AI entry in the activity context attributed',
-    in_array($sidelineregister, array_map('intval', $attributed), true) === !$is041
+    $is041 ? 'AI entry of 0.4.1 in the user context stays unattributed'
+        : ($before041 ? 'AI entry in the activity context attributed, origin inferred (legacy)'
+            : 'AI entry of a call with a record of origin keeps it (call)'),
+    $origin($sidelineregister) === ($is041 ? '' : ($before041 ? 'legacy' : 'call')),
+    $origin($sidelineregister)
 );
 $check(
     'AI entries of another plugin with the markers never attributed',
     count($markersregisters) === 2 && !array_intersect($markersregisters, array_map('intval', $attributed))
 );
+// Issue #35: two entries of the same complete form in the activity's context, one of the coach before 0.4.1, one of another
+// placement. On a site that ran step 2026110302 before (releases with records of origin) and on a site that runs it
+// now, both carry the origin "legacy" after the upgrade.
+$sameform = [];
+foreach (['Seed persona of a call before 0.4.1.', 'Seed persona of another placement.'] as $persona) {
+    $textid = (int) $DB->get_field_select(
+        'ai_action_generate_text',
+        'id',
+        $DB->sql_like('prompt', '?'),
+        ["%$persona%"],
+        MUST_EXIST
+    );
+    $sameform[$persona] = (int) $DB->get_field('ai_action_register', 'id', ['actionid' => $textid]);
+}
+$check(
+    'entries of the same complete form in the activity context: origin inferred (legacy), whatever their real origin',
+    array_map($origin, array_values($sameform)) === ['legacy', 'legacy'],
+    implode(',', array_map($origin, array_values($sameform)))
+);
+$legacyregisters = array_values($sameform);
+if ($before041) {
+    $legacyregisters[] = $sidelineregister;
+}
 \mod_sideline\local\consent\consent_manager::forget_generated((int) $sideline->id, (int) $student->id);
 $check(
     'withdrawal keeps the AI entry of the editor',
@@ -199,33 +236,55 @@ $check(
         === 'Answer to Prompt of another plugin'
 );
 $check(
-    $is041 ? 'withdrawal leaves the unattributed entry of 0.4.1 (documented)' : 'withdrawal empties the attributed AI entry',
-    ($DB->get_field('ai_action_generate_text', 'generatedcontent', ['id' => $sidelineprompt->id]) === '') === !$is041
+    $is041 ? 'withdrawal leaves the unattributed entry of 0.4.1 (documented)'
+        : ($before041 ? 'withdrawal leaves the entry with an inferred origin (#35)'
+            : 'withdrawal empties the AI entry with an established origin'),
+    ($text($sidelineregister) === '') === (!$is041 && !$before041)
 );
-// Entries without an instance (#33): only the seed's entry of 0.4.1, never the ones with the markers; emptied only as
-// the confirmed set, and a second run finds nothing.
-$legacy = \mod_sideline\local\ai\legacy_ai_entries::candidates();
-$check(
-    'entries without an instance: ' . ($is041 ? 'the entry of 0.4.1 is listed' : 'none listed'),
-    array_keys($legacy) === ($is041 ? [$sidelineregister] : [])
-        && \mod_sideline\local\ai\legacy_ai_entries::count()['count'] === count($legacy)
-);
+$keptall = static fn(): bool => count(array_filter($legacyregisters, static fn($id) => $text($id) !== ''))
+    === count($legacyregisters);
+$check('withdrawal leaves every entry with an inferred origin, with its record (#35)', $keptall()
+    && count(array_filter($legacyregisters, static fn($id) => $origin($id) === 'legacy')) === count($legacyregisters));
+\mod_sideline\local\consent\consent_manager::forget_generated((int) $sideline->id, (int) $student->id);
+$check('a repeated withdrawal changes nothing', $keptall());
+// Retention: the records 400 days old, the period 90 days.
+$DB->execute('UPDATE {sideline_aicall} SET timecreated = ?', [time() - 400 * DAYSECS]);
+set_config('airetentiondays', 90, 'mod_sideline');
+ob_start();
+(new \mod_sideline\task\purge_cache())->execute();
+ob_end_clean();
+$check('retention leaves every entry with an inferred origin (#35)', $keptall());
+// The administrator's procedure (D3d, #33 and #35): the entries without an instance of 0.4.1 in the user context and
+// the entries with an inferred origin in the activity context; never the ones with the markers; emptied only as the
+// confirmed set, and a second run finds nothing.
+$expected = $legacyregisters;
 if ($is041) {
-    $check('a wrong confirmation code empties nothing', \mod_sideline\local\ai\legacy_ai_entries::empty_confirmed('x') === null
-        && $DB->get_field('ai_action_generate_text', 'generatedcontent', ['id' => $sidelineprompt->id]) !== '');
-    $code = \mod_sideline\local\ai\legacy_ai_entries::code(array_keys($legacy));
-    $check(
-        'the confirmed set is emptied, the entries with the markers are kept, a second run finds nothing',
-        \mod_sideline\local\ai\legacy_ai_entries::empty_confirmed($code) === 1
-            && $DB->get_field('ai_action_generate_text', 'generatedcontent', ['id' => $sidelineprompt->id]) === ''
-            && count(array_filter(array_keys($markersprompts), static fn($id) => $DB->get_field(
-                'ai_action_generate_text',
-                'generatedcontent',
-                ['id' => $id]
-            ) !== '')) === 2
-            && \mod_sideline\local\ai\legacy_ai_entries::candidates() === []
-    );
+    $expected[] = $sidelineregister;
 }
+sort($expected);
+$legacy = \mod_sideline\local\ai\legacy_ai_entries::candidates();
+$listed = array_keys($legacy);
+sort($listed);
+$check(
+    'entries to decide: ' . count($expected) . ' listed',
+    $listed === $expected && \mod_sideline\local\ai\legacy_ai_entries::count()['count'] === count($legacy),
+    implode(',', $listed) . ' / ' . implode(',', $expected)
+);
+$check('a wrong confirmation code empties nothing', \mod_sideline\local\ai\legacy_ai_entries::empty_confirmed('x') === null
+    && $keptall());
+$code = \mod_sideline\local\ai\legacy_ai_entries::code(array_keys($legacy));
+$check(
+    'the confirmed set is emptied, the entries with the markers are kept, a second run finds nothing',
+    \mod_sideline\local\ai\legacy_ai_entries::empty_confirmed($code) === count($expected)
+        && count(array_filter($expected, static fn($id) => $text($id) === '')) === count($expected)
+        && count(array_filter(array_keys($markersprompts), static fn($id) => $DB->get_field(
+            'ai_action_generate_text',
+            'generatedcontent',
+            ['id' => $id]
+        ) !== '')) === 2
+        && \mod_sideline\local\ai\legacy_ai_entries::candidates() === []
+        && !$DB->record_exists('sideline_aicall', ['origin' => 'legacy'])
+);
 
 $result = (new \mod_sideline\local\service\commentary_service())->get(
     $sideline,
