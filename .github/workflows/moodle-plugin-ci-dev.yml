@@ -377,6 +377,10 @@ jobs:
           fi
           echo "Keine veralteten Dateien gefunden."
 
+      # The counterpart: files of a delivery that did not arrive in the repository (#40).
+      - name: version.php, README.md and CHANGES.md name the same release
+        run: bash tools/ci/version_check.sh
+
 
   # The same four checks as in Main (#38), run on every push and pull request outside main. Their names carry the
   # prefix "Development:": the ruleset "Required Quality Gates for main" requires the contexts "CI complete",

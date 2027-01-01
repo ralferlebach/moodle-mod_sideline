@@ -22,9 +22,7 @@ readme=$root/README.md; changes=$root/CHANGES.md
 release=$(grep -oE "\\\$plugin->release *= *'[^']+'" "$root/version.php" | grep -oE "'[^']+'" | tr -d "'")
 version=$(grep -oE "\\\$plugin->version *= *[0-9]+" "$root/version.php" | grep -oE "[0-9]+$")
 [[ -n $release && -n $version ]] || fail "release or version not found in version.php"
-grep -qF "**$release beta** (Version \`$version\`)" "$readme" || grep -qF "**$release** (Version \`$version\`)" "$readme" \
-    || fail "README.md does not state release $release and version $version"
-grep -qE "^## $release( |$)" "$changes" || fail "CHANGES.md has no entry \"## $release\""
+bash "$(dirname "${BASH_SOURCE[0]}")/version_check.sh" "$root" || rc=1
 for heading in "Aktualisieren" "Aufbewahrung und Fristen" "Datenschutz" "### KI-Aufrufe im Moodle-Kern" \
     "### Altbestand bereinigen" "Entwicklung"; do
     # The heading line itself, optionally followed by a remark in brackets ("### Altbestand bereinigen (…)").

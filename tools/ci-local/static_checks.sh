@@ -19,6 +19,7 @@ check() {
 git archive --format=tar --prefix=sideline/ HEAD > "$LOGS/release.tar"
 tar -tf "$LOGS/release.tar" > "$LOGS/release.list"
 check release-docs "git-archive" bash tools/ci/release_docs_check.sh "$LOGS/release.list" .
+check version "bash" bash tools/ci/version_check.sh
 check npm-audit "npm-$(npm --version)" bash tools/ci/npm_audit.sh tools/ci-local/jest-amd tests/playwright tests/nvda
 check static-rules "semgrep-$(${SEMGREP:-semgrep} --version 2>/dev/null | head -1)" env SEMGREP="${SEMGREP:-semgrep}" bash tools/ci/static_rules.sh
 check workflow-lint "$(grep -oE '^ACTIONLINT=[0-9.]+' tools/ci/workflow_lint.sh | tr = -)" bash tools/ci/workflow_lint.sh

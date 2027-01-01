@@ -5,7 +5,7 @@ Eine Moodle-Aktivität, die Lernenden einen kurzen, persönlichen „Sportreport
 PHP entscheidet deterministisch, was gesagt wird (Deadlines, Sperren, Erfolge); KI formuliert höchstens den Wortlaut.
 Fällt KI aus oder liefert ungültigen Text, greifen lokalisierte Vorlagen, zuletzt ein generischer Text.
 
-Status: **0.4.7 beta** (Version `2026123100`). Änderungsverlauf: `CHANGES.md` (im Paket). Alles, was für Betrieb, Upgrade, Fristen und Datenschutz nötig ist, steht in dieser Datei; die ausführliche Dokumentation (`docs/`) liegt nur im Repository, nicht im Installationspaket.
+Status: **0.4.8 beta** (Version `2027010100`). Änderungsverlauf: `CHANGES.md` (im Paket). Alles, was für Betrieb, Upgrade, Fristen und Datenschutz nötig ist, steht in dieser Datei; die ausführliche Dokumentation (`docs/`) liegt nur im Repository, nicht im Installationspaket.
 
 Anforderungen
 -------------

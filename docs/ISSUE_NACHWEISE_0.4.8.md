@@ -1,4 +1,44 @@
-# Nachweise 0.4.8: Runde zum Re-Audit von 0.4.7
+# Nachweise 0.4.8
+
+**Maßgeblich ist Version `2027010100`**, Release `0.4.8`, Auslieferung `mod_sideline-2027010100.zip`. Teil A beschreibt diese Korrekturlieferung vom 01.01.2027, Teil B die Runde vom 31.12.2026 mit der nie veröffentlichten Nummer `2026123101`.
+
+# Teil A: Korrekturlieferung `2027010100` (Re-Audit vom 01.01.2027)
+
+Basis: `development` `ce81e7aed34d16de65ce01cf50b23ec80289cab3`. Ziel 8 von 8. Abschließbar nach dem Push mit grünem Dev-Lauf und nach dem Main-Lauf: **#40**. Die übrigen sieben brauchen Läufe auf GitHub oder Entscheidungen.
+
+## #40: Versionsangaben
+
+- **Befund bestätigt, Ursache gefunden:** Das ausgelieferte ZIP `2026123101` enthielt die richtige `version.php`. Im Commit fehlen gegenüber dem ZIP genau zwei Dateien, `version.php` und `README.md`; alles andere ist identisch.
+- **Warum gerade diese:** Alle Auslieferungen trugen denselben festen Zeitstempel (31.12.2026, 00:00). Git vergleicht zuerst Größe und Zeit. In genau diesen zwei Dateien blieb auch die Größe gleich (nur Ziffern geändert), Git hielt sie deshalb für unverändert. Mit `core.checkStat=minimal`, `core.trustctime=false` und beiden ZIPs nachgestellt: dieselben zwei Dateien fehlen (`negative/git-stat.log`).
+- **Nummer:** `2027010100` (Datum und Zähler). `2026123101` wird nicht wiederverwendet, weil sich der Inhalt geändert hat. Release bleibt 0.4.8, es gab keine Veröffentlichung.
+- **Behoben:** `tools/ci-local/package.py` packt mit der aktuellen Zeit. `tools/ci/version_check.sh` verlangt dieselbe Version und dasselbe Release in `version.php`, `README.md` und im neuesten Eintrag von `CHANGES.md`, in Dev (bestehender Job „Stale files“) und in Main (bestehender Job „Release artefact contents“). Kein neuer Job, keine neue Bedingung.
+- **Gegenprobe:** Auf `ce81e7a` meldet die Prüfung FAIL (`negative/version-check-ce81e7a.log`).
+- **Kein Datenbankschritt.** Der Plugin-Code ist gegenüber Teil B unverändert, nur `version.php`.
+
+## Abschlussmatrix
+
+| Issue | Stand | Blocker | Nächster Schritt |
+|---|---|---|---|
+| [#40](https://github.com/ralferlebach/moodle-mod_sideline/issues/40) | behoben, lokal belegt | Main-Lauf (DoD 2) | Push, dann PR nach `main` |
+| [#38](https://github.com/ralferlebach/moodle-mod_sideline/issues/38) | Dev-Lauf [53063093463](https://github.com/ralferlebach/moodle-mod_sideline/actions/runs/53063093463) grün | fünf Kontexte am regulären PR | PR `development` → `main` |
+| [#39](https://github.com/ralferlebach/moodle-mod_sideline/issues/39) | unverändert aus Teil B | Läufe auf GitHub | auf `development` von Hand für 4.5 und 5.3 starten |
+| [#25](https://github.com/ralferlebach/moodle-mod_sideline/issues/25) | unverändert aus Teil B, **kein Lauf mit echtem NVDA** | Workflow muss auf `main` liegen | Merge, dann Start von Hand |
+| [#6](https://github.com/ralferlebach/moodle-mod_sideline/issues/6), [#12](https://github.com/ralferlebach/moodle-mod_sideline/issues/12), [#14](https://github.com/ralferlebach/moodle-mod_sideline/issues/14), [#28](https://github.com/ralferlebach/moodle-mod_sideline/issues/28) | Vorlagen unverändert | fachliche Entscheidungen | `docs/privacy/ENTSCHEIDUNGEN.md` ausfüllen |
+
+## Läufe auf diesem Stand
+
+| Lauf | Exit / s | Ergebnis | Log |
+|---|---|---|---|
+| moodle-plugin-ci 4.5.13, 5.3 pgsql, PHP 8.3 | 0 / 761 | alle Schritte rc=0; 512 PHPUnit-Tests, Adapter, 11 Race-Prüfungen, 40 Behat-Szenarien | `ci/503-pgsql-8.3/` |
+| moodle-plugin-ci 4.5.13, 4.5 mariadb, PHP 8.3 | 0 / 763 | ebenso | `ci/405-mariadb-8.3/` |
+| Upgrade `ce81e7a` → `2027010100`, 5.3 pgsql | 0 / 388 | 41 PASS, 0 FAIL | `upgrade/` |
+| Upgrade 0.4.7 → `2027010100`, 4.5 mariadb | 0 / 259 | 41 PASS, 0 FAIL | `upgrade/` |
+| Playwright, Zellen eines Push auf `main` | 0 / 443 | 4.5 und 5.3 je 15/15 | `playwright/` |
+| Prüfungen ohne Moodle-Site, auf dem Lieferstand | 0 | Versionen, Paket, npm audit, Static rules, CodeQL, Workflow lint, Tests der Auswertung | `freeze/` |
+
+Nicht wiederholt, weil der Plugin-Code unverändert ist: 5.3 mariadb, 4.5 pgsql, Upgrades ab 0.3.2 und 0.4.6, Probe ohne NVDA, Jest (Teil B).
+
+# Teil B: Runde zum Re-Audit von 0.4.7
 
 Stand: 31.12.2026. Version `2026123101`, Release `0.4.8`, Auslieferung `mod_sideline-2026123101.zip`, kein Datenbankschritt. Basis: `development` `693f7cb69e355538bc85587a4fef2801dbbc8c9d` (0.4.7). Die Issues verwaltet das Audit; auf GitHub wurde nichts geschrieben.
 

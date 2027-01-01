@@ -311,6 +311,6 @@ Reihenfolge, ohne Ausnahme:
 
 ## 10. Verifikationsstand
 
-Stand 31.12.2026, Version 0.4.8 (`2026123101`): siehe `docs/ISSUE_NACHWEISE_0.4.8.md` (Qualitätsmatrix mit Werkzeugversion, Stand, Umfang, Exit-Code, Laufzeit und Protokoll je Prüfung) und `docs/ISSUE_NACHWEISE_0.4.3.md`. Alle Läufe dort liefen auf dem GitHub-Checkout (`checkout.sh`) des entpackten Auslieferungs-ZIP.
+Stand 01.01.2027, Version 0.4.8 (`2027010100`): siehe `docs/ISSUE_NACHWEISE_0.4.8.md` (Qualitätsmatrix mit Werkzeugversion, Stand, Umfang, Exit-Code, Laufzeit und Protokoll je Prüfung) und `docs/ISSUE_NACHWEISE_0.4.3.md`. Alle Läufe dort liefen auf dem GitHub-Checkout (`checkout.sh`) des entpackten Auslieferungs-ZIP.
 
 Nicht lokal nachgebildet: der Selenium-Container (stattdessen ChromeDriver mit demselben Chromium, Profil `chrome`) und die GitHub-Dienste für PostgreSQL und MariaDB (stattdessen lokale Server derselben Hauptversionen).

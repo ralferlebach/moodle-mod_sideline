@@ -20,6 +20,8 @@ Werkzeuge, Pipelines und Testinfrastruktur. Fachliche Dokumentation: `DOCUMENTAT
 - `tools/ci/workflow_lint.sh`: actionlint und shellcheck in fester Version mit Prüfsumme über alle Workflows (#38).
 - `.github/codeql/codeql-config.yml`, `tools/ci/codeql_check.py`, `tools/ci-local/codeql.sh`: CodeQL für JavaScript/TypeScript und Actions, Bundle-Version fest; FAIL ohne lesbares SARIF, bei nicht abgeschlossener Analyse, ohne Regeln der Sprache, wenn eine konfigurierte Quelle fehlt oder bei jedem Ergebnis (#38). Liest Regeln im Treiber und je Abfragepaket (so schreibt sie die GitHub-Action); Tests in `codeql_check_test.py`. Das lokale Skript prüft beide Formen.
 - `tools/ci/browser_site.sh`, `browser_run.sh`, `browser_check.js`, `playwright_matrix.sh`: frisches Moodle mit Kurs, Testserver, Auswertung mit fester Testzahl und Auswahl der Moodle-Versionen für die beiden Browser-Workflows (#25, #39), unter Linux und Windows.
+- `tools/ci/version_check.sh`: dieselbe Version und dasselbe Release in `version.php`, `README.md` und im neuesten Eintrag von `CHANGES.md` (#40); Dev und Main.
+- `tools/ci-local/package.py`: packt einen Checkout als Auslieferung, mit der Zeit des Packens (#40).
 - `tools/ci/release_docs_check.sh`: Betriebs- und Datenschutzhinweise im Release-Artefakt (README, CHANGES, Version, Verweise nur auf Dateien im Paket; #37).
 - `tools/ci-local/static_checks.sh <checkout> <logs>`: die vier Prüfungen ohne Moodle-Site, die Paketdokumentation und die Negativfälle der Adapter in einem Lauf, je Zeile Exit-Code, Laufzeit und Werkzeugversion.
 - `docs/privacy/`: Datenregister, KI-Protokolle, Betrieb und Löschprozess; Gruppenaggregate, Ereignismatrix und Restrisiken; Entscheidungsvorlagen (`ENTSCHEIDUNGEN.md`).
