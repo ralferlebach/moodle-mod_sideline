@@ -165,12 +165,14 @@ $aicall($usercontext, 'Prompt of another plugin');
 // the coach before 0.4.1, one of another placement that sent such a prompt. Their origin cannot be told apart. A
 // release with records of origin (0.4.2 and later) ran upgrade step 2026110302 on such a site and recorded both as
 // the instance's, from the form alone; earlier releases leave that to the upgrade.
+// From 0.4.7 on, such a site has them marked as inferred (step 2026123100); insert_record() leaves the field out where
+// the old release has no such column.
 $modulecontext = context_module::instance($sidelinecm->id)->id;
 foreach (['Seed persona of a call before 0.4.1.', 'Seed persona of another placement.'] as $i => $persona) {
     $register = $aicall($modulecontext, str_replace('Seed persona of the old release.', $persona, $sidelineprompt));
     if ($DB->get_manager()->table_exists('sideline_aicall')) {
         $DB->insert_record('sideline_aicall', (object) ['sidelineid' => $instance->id, 'userid' => $student->id,
-            'actionid' => $register, 'timecreated' => $now - 30 + $i]);
+            'actionid' => $register, 'timecreated' => $now - 30 + $i, 'origin' => 'legacy']);
     }
 }
 // Another plugin with the markers, in the user context and in the activity's context.

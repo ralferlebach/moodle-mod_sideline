@@ -164,14 +164,17 @@ Dazu kommen zwei weitere Jobs des Workflows:
 SRC=/tmp/co MPCI=/tmp/leer bash /tmp/co/tools/ci-local/js-checks.sh /home/claude/ci/<tag>/moodle   # Job "frontend" (Abschnitt 5)
 git -C <klon> worktree add /tmp/prev-0.4.0 <commit von 0.4.0>                          # alte Releases aus der Historie
 SRC=/tmp/co bash /tmp/co/tools/ci-local/upgrade.sh MOODLE_405_STABLE pgsql 8.3 /tmp/prev-0.4.0   # Job "upgrade"
-SRC=/tmp/co bash /tmp/co/tools/ci-local/playwright.sh MOODLE_503_STABLE 3 10           # Workflow "playwright": 3 volle Läufe, Gruppen-Journey 10-mal
+SRC=/tmp/co bash /tmp/co/tools/ci-local/playwright.sh push                             # Workflow "playwright" wie bei einem Push auf main: 4.5 und 5.3
+SRC=/tmp/co bash /tmp/co/tools/ci-local/nvda-dryrun.sh MOODLE_503_STABLE               # Tastenfolgen der NVDA-Suite, ohne NVDA (kein Nachweis)
 ```
 
 `upgrade.sh` installiert Moodle mit einem älteren Release und legt mit dessen Code Daten an (`tools/ci/upgrade_seed.php`). Dann ersetzt es das Plugin durch die volle aktuelle Codebasis, führt das Upgrade aus, prüft das Schema (`check_database_schema.php`) und die Daten (`tools/ci/upgrade_verify.php`). Was angelegt und geprüft wird, hängt vom Ausgangsrelease ab: Daten wie vor 0.4.0 (damit die Upgrade-Schritte von 0.4.0 auf echten Daten laufen) oder Daten wie ab 0.4.0 (sie müssen unverändert bleiben). Jeder Ausgangsstand bekommt eine Gruppe mit teilenden Mitgliedern und einen KI-Aufruf so, wie das alte Release ihn registriert hat, neben dem Aufruf eines anderen Plugins; 0.4.1 zusätzlich einen Eintrag in seinem Anwendungscache `groupsnapshot`. Die Prüfung liest danach die Cache-Konfiguration (`muc/config.php`) und den Dateispeicher, bevor Code des Plugins läuft, erzeugt sofort eine Gruppenaussage ohne Debug-Meldung und prüft Zuordnung und gezieltes Leeren der KI-Einträge. Der GitHub-Job prüft vier Ausgangsstände in acht Zellen: den direkten Vorgänger (ab 0.4.3: 0.4.2 in dem Stand von GitHub, mit der veralteten `db/caches.php`), 0.4.1, 0.4.0 und 0.3.2, jeden auf 4.5 und 5.3 und auf PostgreSQL und MariaDB. Die Zellen ab 0.4.1 (`COPYOVER=1` in `upgrade.sh`) kopieren zuerst über das alte Verzeichnis und erwarten den Abbruch mit `db/caches.php` (#31). Am Ende läuft die operative Datenschutzprüfung (`operational_check`).
 
 Alte Releases für `upgrade.sh` aus der Historie: `git archive <commit> | tar -x -C /home/claude/prev-<release>` (0.4.1 = `afabccc`, 0.4.0 = `af87491`; 0.3.2 und 0.4.2 aus dem ZIP; „previous“ wie auf GitHub: 0.4.2 plus `db/caches.php` von 0.4.1).
 
-`playwright.sh` macht, was der manuelle Workflow macht: frischer Moodle-Klon, `install.php`, `seed.php`, `php -S 127.0.0.1:8000`, `npm ci`, `npx playwright test`. Ohne Wiederholung fehlgeschlagener Tests (`retries: 0`).
+`playwright.sh` nutzt dieselben Skripte wie der Workflow: `browser_site.sh` (frischer Moodle-Klon, `install.php`, `seed.php`), `browser_run.sh` (`php -S 127.0.0.1:8000`, `npx playwright test`) und `browser_check.js` (Testzahl, nichts übersprungen). Ohne Wiederholung fehlgeschlagener Tests (`retries: 0`).
+
+`nvda-dryrun.sh` spielt die Suite aus `tests/nvda` mit einem Ersatz für NVDA durch. Es braucht Node 24 (`NODE24`), Google Chrome, Xvfb und Mozilla Firefox (kein Snap, etwa aus `ppa:mozillateam/ppa`) unter `/snap/bin/firefox`, wo Playwright den Kanal `moz-firefox` sucht. NVDA selbst gibt es nur unter Windows, also im Workflow `a11y-nvda.yml`.
 
 Ein Release-Gate oder einen Versionsgleichlauf gibt es nicht mehr (Issue #2). „CI complete“ fasst nur die funktionalen Jobs zusammen: Matrix, Frontend, Upgrade, Artefakt, Coverage, veraltete Dateien.
 
@@ -237,7 +240,7 @@ SEMGREP=/opt/semgrep/bin/semgrep TOOLS=/opt/wl bash tools/ci-local/static_checks
 |---|---|---|---|
 | `npm audit` | `tools/ci/npm_audit.sh` | npm der Node-22-Umgebung | jedem Advisory (alle und Produktion), fehlendem Lockfile, leerem Scan, `package.json` im Paket |
 | `Static rules` | `tools/ci/static_rules.sh`, `.semgrep/sideline.yml` | Semgrep 1.180.0 | jedem Befund, einer Regel, die im Selbsttest nicht anschlägt, gescannten ≠ erwarteten Dateien |
-| `CodeQL` | `tools/ci-local/codeql.sh`, `tools/ci/codeql_check.py` | Bundle 2.27.6, `security-extended` | fehlendem SARIF, keiner extrahierten Datei, keiner Regel, jedem Ergebnis |
+| `CodeQL` | `tools/ci-local/codeql.sh`, `tools/ci/codeql_check.py` | Bundle 2.27.6, `security-extended` | fehlendem oder defektem SARIF, nicht abgeschlossener Analyse, keiner Regel der Sprache, einer nicht analysierten eigenen Quelle, jedem Ergebnis |
 | `Workflow lint` | `tools/ci/workflow_lint.sh` | actionlint 1.7.11, shellcheck 0.11.0 (Prüfsummen im Skript) | jedem Befund |
 
 `workflow_lint.sh` lädt die beiden Werkzeuge nach `TOOLS` (Voreinstellung `/tmp/workflow-lint`) und prüft die Prüfsumme; liegen sie dort schon, wird nichts geladen. Ergebnis je Zeile in `static-rc.txt`.
@@ -308,6 +311,6 @@ Reihenfolge, ohne Ausnahme:
 
 ## 10. Verifikationsstand
 
-Stand 31.12.2026, Version 0.4.7 (`2026123100`): siehe `docs/ISSUE_NACHWEISE_0.4.7.md` (Qualitätsmatrix mit Werkzeugversion, Stand, Umfang, Exit-Code, Laufzeit und Protokoll je Prüfung) und `docs/ISSUE_NACHWEISE_0.4.3.md`. Alle Läufe dort liefen auf dem GitHub-Checkout (`checkout.sh`) des entpackten Auslieferungs-ZIP.
+Stand 31.12.2026, Version 0.4.8 (`2026123101`): siehe `docs/ISSUE_NACHWEISE_0.4.8.md` (Qualitätsmatrix mit Werkzeugversion, Stand, Umfang, Exit-Code, Laufzeit und Protokoll je Prüfung) und `docs/ISSUE_NACHWEISE_0.4.3.md`. Alle Läufe dort liefen auf dem GitHub-Checkout (`checkout.sh`) des entpackten Auslieferungs-ZIP.
 
 Nicht lokal nachgebildet: der Selenium-Container (stattdessen ChromeDriver mit demselben Chromium, Profil `chrome`) und die GitHub-Dienste für PostgreSQL und MariaDB (stattdessen lokale Server derselben Hauptversionen).

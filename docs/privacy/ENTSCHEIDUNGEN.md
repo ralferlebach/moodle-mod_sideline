@@ -1,6 +1,6 @@
 # Entscheidungsvorlagen: was der Code nicht entscheiden kann
 
-Stand 0.4.7 (31.12.2026). Bezug: Issues #6, #12, #14, #25, #28, #35.
+Stand 0.4.8 (31.12.2026). Bezug: Issues #6, #12, #14, #25, #28, #35.
 
 Diese Vorlagen sammeln die offenen Entscheidungen so, dass sie ohne Lektüre des Codes getroffen werden können: die Frage, die Optionen mit ihren Folgen, die technische Grundlage und die Empfehlung der Entwicklung. Sie sind **keine Freigabe im Code und keine Bedingung der CI**. Das Plugin läuft mit den Voreinstellungen, unabhängig davon, ob und wie entschieden wurde. Das Ergebnis wird im jeweiligen Issue festgehalten; das Feld „Entscheidung“ hier ist nur eine Hilfe zum Ausfüllen.
 
@@ -111,6 +111,6 @@ Zuständig: Produktverantwortung, Betrieb. Entscheidung: ☐ A ☐ B ☐ C Datum
 
 **Fachlicher Review (#28, DoD 4):** Datenschutz und Datenverlust durch das gezielte Leeren (eigene Einträge ja, fremde nie; Widerrufe unter 0.4.1 haben fremde Einträge unwiderruflich geleert, `DATENSCHUTZ.md`, Abschnitt 3 „Altbestand“). Geprüft von: ______ Datum: ______ Ergebnis: ☐ ohne Einwand ☐ mit Auflagen: ______
 
-## E-25: Manueller Screenreader-Test (#25)
+## E-25: Prüfung mit NVDA (#25)
 
-Keine Entscheidung, sondern eine Durchführung: `A11Y_SMOKE.md`, Abschnitt 3, mit NVDA und Firefox oder Chrome auf 5.3 (React) und 4.5 (AMD). Ein zusätzlicher VoiceOver-Auftrag entfällt (Re-Audit 31.12.2026). Die automatische Annäherung (Abschnitt 2 dort) ersetzt sie nicht. Protokollvorlage: `A11Y_SMOKE.md`, Abschnitt 4. Durchgeführt am: ______ von: ______
+Keine Entscheidung und keine Durchführung von Hand mehr: Ab 0.4.8 prüft der Workflow „Accessibility (NVDA)“ das Panel mit echtem NVDA unter Windows (`A11Y_SMOKE.md`, Abschnitt 3).

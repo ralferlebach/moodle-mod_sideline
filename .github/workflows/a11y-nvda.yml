@@ -1,0 +1,136 @@
+name: Accessibility (NVDA)
+
+# The learner panel with a real NVDA on Windows, controlled by Guidepup (tests/nvda/README.md, #25): what NVDA says and
+# where the focus is after every key, for consent, comment, persona, several selections, deleting an answer, sharing
+# with the group, and leaving the panel.
+#
+#   push to main  (also the result of a merge)
+#   by hand       on any branch; GitHub offers this only once the file is on the default branch
+#
+# Not on pull requests or on development, and no required check. Four cells: Moodle 4.5 (AMD panel) and 5.3 (React
+# panel), each in Google Chrome and Mozilla Firefox as installed on the runner.
+#
+# Moodle runs on the Windows runner itself, with the PostgreSQL of the image, and listens on 127.0.0.1 only: no second
+# runner, no tunnel, no public address, and nothing left when the runner is gone.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  nvda:
+    name: NVDA / ${{ matrix.moodle }} / ${{ matrix.browser }}
+    # Named, not "latest": Guidepup lists the Windows versions it supports.
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        moodle: [MOODLE_405_STABLE, MOODLE_503_STABLE]
+        browser: [chrome, firefox]
+        include:
+          - { moodle: MOODLE_405_STABLE, php: '8.2', web: moodle }
+          - { moodle: MOODLE_503_STABLE, php: '8.3', web: moodle/public }
+    defaults:
+      run:
+        shell: bash
+    env:
+      DBUSER: postgres
+      # The password of the image's PostgreSQL, documented in actions/runner-images; it listens on this machine only.
+      DBPASS: root
+
+    steps:
+      - name: Long paths and unchanged line ends
+        run: |
+          git config --global core.longpaths true
+          git config --global core.autocrlf false
+
+      - name: Check out plugin
+        uses: actions/checkout@v4
+        with:
+          path: plugin
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pgsql, gd, intl, zip, soap, mbstring, curl, xml, exif, sodium, fileinfo, openssl, opcache
+          ini-values: max_input_vars=5000
+          tools: composer
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # Guidepup needs Node 24 or later (engines).
+          node-version: '24'
+
+      - name: Start PostgreSQL and create the database
+        shell: pwsh
+        run: |
+          $service = Get-Service -Name 'postgresql-x64-*' | Select-Object -First 1
+          Set-Service -InputObject $service -StartupType Manual
+          Start-Service -InputObject $service
+          $env:PGPASSWORD = $env:DBPASS
+          for ($i = 0; $i -lt 30; $i++) {
+            & "$env:PGBIN\pg_isready.exe" -h 127.0.0.1 -p 5432
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 2
+          }
+          & "$env:PGBIN\psql.exe" -h 127.0.0.1 -U $env:DBUSER -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE moodle ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0"
+          exit $LASTEXITCODE
+
+      - name: Install Moodle with the plugin and seed the test course
+        env:
+          MOODLE: ${{ matrix.moodle }}
+          WEB: ${{ matrix.web }}
+        run: bash plugin/tools/ci/browser_site.sh "$MOODLE" "$WEB"
+
+      - name: Install the suite, prepare Windows and install NVDA
+        working-directory: plugin/tests/nvda
+        run: |
+          npm ci --no-audit --no-fund
+          npx guidepup setup --ci
+          # The setup tool reads from the installed library which NVDA build belongs to it.
+          npx guidepup install nvda
+          node -e "
+            const {isNVDAInstalled} = require('@guidepup/guidepup/lib/windows/NVDA/isNVDAInstalled');
+            const {nvda} = require('@guidepup/guidepup');
+            if (!isNVDAInstalled()) { console.log('::error::Guidepup does not find NVDA'); process.exit(1); }
+            console.log('Guidepup finds NVDA, build ' + nvda.version);
+          "
+
+      - name: Use the panel with NVDA
+        env:
+          CI: '1'
+          BROWSER: ${{ matrix.browser }}
+        run: bash plugin/tools/ci/browser_run.sh plugin/tests/nvda npx playwright test --project="$BROWSER"
+
+      - name: Every action was checked with a real NVDA
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -s site.env ]; then
+            while IFS='=' read -r name value; do export "$name=$value"; done < site.env
+          fi
+          node plugin/tools/ci/browser_check.js plugin/tests/nvda/results.json panel.spec.js=7 --nvda
+
+      - name: Show the server log on failure
+        if: failure()
+        run: tail -100 moodle-server.log || true
+
+      # What NVDA said and where the focus was, per test, with all versions; traces for failed tests only.
+      - name: Upload the transcripts and the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nvda-${{ matrix.moodle }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            plugin/tests/nvda/transcripts
+            plugin/tests/nvda/results.json
+            plugin/tests/nvda/playwright-report
+            plugin/tests/nvda/test-results
+          retention-days: 90
+          if-no-files-found: warn

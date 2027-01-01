@@ -18,7 +18,7 @@
  * React panel (Moodle 5.3) and the AMD panel (4.5 to 5.2): the named region and its content (ARIA snapshot), what
  * live regions announce after each action, where the keyboard focus goes, that the keyboard is never trapped,
  * forced colours (Windows contrast mode) and reduced motion. This is a proxy: it shows what the browser hands to a
- * screen reader, not what NVDA or VoiceOver make of it; the run by hand stays in docs/A11Y_SMOKE.md.
+ * screen reader, not what NVDA makes of it; that is checked with a real NVDA on Windows (tests/nvda).
  *
  * @copyright  2026 Ralf Erlebach
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later

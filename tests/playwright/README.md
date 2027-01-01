@@ -33,9 +33,11 @@ npx playwright test
 ```
 `seed.php` legt bei jedem Lauf einen neuen Kurs mit einer Lehrperson und fünf Lernenden an, damit Läufe sich nicht gegenseitig beeinflussen. Es schaltet Benutzertouren ab, wie Behat es tut: Ihr Dialog verbirgt sonst die Seite vor assistiven Techniken. Das Skript verweigert Websites, die nicht auf localhost laufen. Ausnahme: `$CFG->sideline_allow_load_seed = true`.
 
-In GitHub: Workflow **Browser journeys (Playwright)** manuell starten (`.github/workflows/playwright.yml`). Es gibt keinen Zeitplan. Bei einem Fehler werden Bericht, Screenshots und Traces als Artefakt hochgeladen.
+In GitHub: Workflow **Browser journeys (Playwright)** (`.github/workflows/playwright.yml`). Er läuft bei jedem Push auf `main`, auch als Ergebnis eines Merges, mit Moodle 4.5 und 5.3, und von Hand auf einem wählbaren Branch mit einer Moodle-Version (4.5 bis 5.3). Nicht bei Pull Requests oder auf `development`, kein Pflichtcheck (#39). Die Zellen wählt `tools/ci/playwright_matrix.sh`; `tools/ci/browser_check.js` verlangt 15 bestandene Tests (6 + 4 + 5) ohne Überspringen und Wiederholen und schreibt Versionen und Tabelle in die Zusammenfassung des Laufs. Bericht je Zelle als Artefakt `playwright-<Moodle>-<Lauf>-<Versuch>` (14 Tage), Traces und Screenshots nur für fehlgeschlagene Tests. Wer einen Test ergänzt, ändert die Zahl im Workflow und in `tools/ci-local/playwright.sh` mit.
 
-Der ganze Workflow lokal, mit frischer Moodle-Installation wie auf GitHub: `bash tools/ci-local/playwright.sh MOODLE_503_STABLE 3 10` (drei volle Läufe, danach die Gruppen-Journey zehnmal hintereinander auf einem Kurs).
+Der ganze Workflow lokal, mit denselben Skripten: `bash tools/ci-local/playwright.sh push` (die Zellen eines Push auf `main`) oder `bash tools/ci-local/playwright.sh MOODLE_502_STABLE 10` (eine Version, danach die Gruppen-Journey zehnmal hintereinander auf einem Kurs).
+
+Was ein echter Screenreader aus dem Panel macht, prüft `tests/nvda/`.
 
 Für den Rechts-nach-links-Test legt `seed.php` ein minimales Sprachpaket `he` an, wenn die Website keines hat. Ein vorhandenes Paket bleibt unberührt.
 

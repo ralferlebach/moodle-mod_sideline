@@ -26,6 +26,7 @@
 # developer/CI tool, but they have no place on a production Moodle server.
 /tests/load         export-ignore
 /tests/playwright   export-ignore
+/tests/nvda         export-ignore
 # db/removed_files.txt ships (0.4.3, issue #31): the upgrade stops when a release was copied over an
 # older plugin directory and a removed file survived, and cli/privacy_check.php reports it.
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.8 (beta)
+
+Runde zum Re-Audit von 0.4.7 (#38, #25, #39). Version `2026123101`, kein Datenbankschritt. Nachweise: `docs/ISSUE_NACHWEISE_0.4.8.md`.
+
+* **Ansage nach dem Löschen einer Antwort (#25):** Das Panel sagt jetzt „Antwort gelöscht.“ statt nur „Gespeichert.“ (React und AMD).
+* **Persona-Auswahl (#25):** Im React-Panel (ab Moodle 5.3) sprang die Liste bis zur Antwort des Servers auf die alte Persona zurück; ein Screenreader hörte dann die alte nach der neuen. Die Wahl bleibt jetzt stehen.
+* **CodeQL-Auswertung (#38):** Der Job war rot, weil `codeql_check.py` die Regeln nur im Treiber der SARIF-Datei suchte. Auf GitHub stehen sie je Abfragepaket in Erweiterungen. Der Prüfer liest beide Formen, zählt keine Regel doppelt, trennt Regeln, eigene Quelldateien, Abschluss der Analyse und Ergebnisse und hat eigene Tests. Die Zusammenfassung des Dev-Workflows nennt die sechs Jobs, für die sie gilt.
+* **Workflow „Accessibility (NVDA)“ (#25):** Das Panel mit echtem NVDA unter Windows, Moodle 4.5 und 5.3 je in Chrome und Firefox, bei jedem Push auf `main` und von Hand.
+* **Workflow „Browser journeys (Playwright)“ (#39):** läuft auch bei jedem Push auf `main`, mit Moodle 4.5 und 5.3; feste Testzahl, eindeutige Berichte je Version und Lauf.
+
 ## 0.4.7 (beta)
 
 Abschlussrunde zum Re-Audit von 0.4.6 (#34 bis #38; #6, #12, #14, #25, #28 zur Entscheidung vorbereitet). Version `2026123100`, Upgrade-Schritt `2026123100` (Feld `origin` in `sideline_aicall`). Nachweise: `docs/ISSUE_NACHWEISE_0.4.7.md`.

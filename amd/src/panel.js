@@ -257,13 +257,13 @@ export const init = (rootid) => {
     };
     const fail = () => show(el('div', {role: 'alert'}, [el('p', {text: s.error}),
         el('button', {type: 'button', className: 'btn btn-secondary btn-sm', text: s.retry, on: {click: () => load()}})]));
-    const act = (promise) => promise.then(() => load()).then(() => {
+    const act = (promise, done = s.saved) => promise.then(() => load()).then(() => {
         section.focus();
-        notice.textContent = s.saved;
+        notice.textContent = done;
         return null;
     }).catch(fail);
 
-    const deleteAnswer = (questionid) => act(call('delete_answer', {cmid, questionid}));
+    const deleteAnswer = (questionid) => act(call('delete_answer', {cmid, questionid}), s.answerDeleted);
 
     const answerList = (container, answers) => {
         container.replaceChildren();

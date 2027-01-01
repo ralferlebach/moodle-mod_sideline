@@ -25,7 +25,7 @@ rm -rf "$DEST/.git"
 find "$DEST" -type f -exec chmod a-x {} +
 # Files that exist in the code base but are not in the checkout.
 missing=$(cd "$TMP" && git ls-files --others --ignored --exclude-standard \
-    | grep -vE '(^|/)node_modules/|^tests/playwright/(test-results|playwright-report)/|\.pw-env$|\.load-env$' || true)
+    | grep -vE '(^|/)node_modules/|^tests/(playwright|nvda)/(test-results|playwright-report|transcripts|results\.json)|\.pw-env$|\.load-env$' || true)
 if [[ -n $missing ]]; then
     echo "Ignored by .gitignore, so missing on GitHub:"
     echo "$missing"

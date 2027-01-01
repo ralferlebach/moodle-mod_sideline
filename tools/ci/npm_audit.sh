@@ -6,7 +6,8 @@
 # What ships: the installable package (git archive, .gitattributes) contains no package.json and no node_modules;
 # the panels are built against Moodle's own libraries. Every lockfile here is development or CI tooling:
 #   tools/ci-local/jest-amd  Jest toolchain of the AMD panel tests (Main and local CI),
-#   tests/playwright         browser journeys (manual workflow).
+#   tests/playwright         browser journeys (playwright.yml),
+#   tests/nvda               the same panel with a real NVDA on Windows (a11y-nvda.yml).
 # Their dependencies are audited all the same, as a risk of development and CI (a compromised test tool runs with
 # the runner's token). Fails on any advisory of any severity, on a missing lockfile, on a lockfile without
 # dependencies (an empty scan) and when npm cannot audit (no registry answer, broken lockfile).

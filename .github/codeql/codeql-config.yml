@@ -10,9 +10,12 @@ paths:
   - js/esm/tests
   - tests/js
   - tests/playwright
+  - tests/nvda
+  - tools/ci
   - tests/load
   - .github/workflows
 paths-ignore:
   - amd/build
+  - tools/ci/static_rules_fixtures
   - js/esm/build
   - '**/node_modules'

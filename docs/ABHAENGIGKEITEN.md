@@ -18,6 +18,7 @@ Ergebnis: Das Plugin bündelt keine Bibliothek. Schwachstellen in React oder and
 | Werkzeug | Festgelegt durch | Direkte Pakete | `npm audit` |
 |---|---|---|---|
 | Playwright-Journeys | `tests/playwright/package-lock.json` | `@playwright/test` 1.63.0, `@axe-core/playwright` 4.11.0 | 0 Befunde |
+| NVDA-Suite (ab 0.4.8, nur Windows-Runner, Node 24) | `tests/nvda/package-lock.json` | `@guidepup/guidepup` 0.41.1, `@guidepup/playwright` 0.22.0, `@guidepup/setup` 0.30.0, `@playwright/test` 1.63.0; der NVDA-Build ist in Guidepups Manifest mit SHA-256 festgelegt | 0 Befunde |
 | Jest für das AMD-Panel | `tools/ci-local/jest-amd/package-lock.json` (neu in 0.4.1; vorher ungepinnt installiert) | `jest` 30.5.2, `jest-environment-jsdom` 30.5.2, `babel-jest` 30.5.2, `@babel/core` 7.29.7, `@babel/preset-env` 7.29.7, `jest-axe` 11.0.0 (ab 0.4.7) | 0 Befunde (ab 0.4.7) |
 | Jest und ESLint für das React-Panel | Moodles eigene `node_modules` (`npm ci` im Moodle-Baum) | – | Sache von Moodle |
 | k6-Lasttest | Binärdatei, Version in `tests/load/README.md` | – | nicht mit npm prüfbar |

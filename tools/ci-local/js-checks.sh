@@ -22,7 +22,7 @@ rm -rf "$P" && mkdir -p "$P" && (cd "$SRC" && tar --exclude=.git --exclude=node_
 npx grunt esm --root=$P > /dev/null 2>&1
 step esm-build-current diff -r "$SRC/js" "$P/js"
 step eslint npx eslint --max-warnings 0 $P/amd/src $P/js/esm/src/*.ts $P/js/esm/src/*.tsx $P/js/esm/tests/*.tsx \
-    $P/tests/js $P/tests/playwright/*.js
+    $P/tests/js $P/tests/playwright/*.js $P/tests/nvda/*.js $P/tools/ci/*.js
 step eslint-react npx grunt eslint:react --root=$P --max-lint-warnings=0
 cat > tsconfig.sideline.json <<'EOF'
 {"extends": "./tsconfig.json", "include": ["public/mod/sideline/js/esm/src/**/*", "node_modules/@types/**/*.d.ts"],

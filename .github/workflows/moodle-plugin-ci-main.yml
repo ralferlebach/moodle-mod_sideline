@@ -202,6 +202,7 @@ jobs:
           \.semgrep/
           tests/load/
           tests/playwright/
+          tests/nvda/
           \.gitattributes
           \.gitignore
           makefile
@@ -513,7 +514,7 @@ jobs:
         with:
           node-version: '22'
       - name: Audit every npm lockfile (development and CI tooling; the package ships no npm dependency)
-        run: bash tools/ci/npm_audit.sh tools/ci-local/jest-amd tests/playwright
+        run: bash tools/ci/npm_audit.sh tools/ci-local/jest-amd tests/playwright tests/nvda
 
   static-rules:
     name: Static rules
@@ -547,6 +548,8 @@ jobs:
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           output: codeql-sarif
+      - name: Tests of the evaluation (both SARIF layouts, every way to fail)
+        run: python3 tools/ci/codeql_check_test.py
       - name: Every language analysed its files, and no alert
         run: python3 tools/ci/codeql_check.py codeql-sarif javascript actions
 

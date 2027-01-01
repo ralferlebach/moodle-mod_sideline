@@ -457,6 +457,7 @@ $string['transferpart_sources'] = 'Kursverbund (weitere Kurse und Kursbereiche)'
 $string['typing'] = 'Tippanimation';
 $string['typing_help'] = 'Zeigt Nachrichten, als würden sie gerade getippt. Wer im System reduzierte Bewegung eingestellt hat, sieht immer sofort den vollständigen Text.';
 $string['ui_answerdelete'] = 'Antwort löschen';
+$string['ui_answerdeleted'] = 'Antwort gelöscht.';
 $string['ui_answereffect'] = 'Wirkung';
 $string['ui_answersempty'] = 'Du hast noch keine Frage beantwortet.';
 $string['ui_answershide'] = 'Meine Antworten ausblenden';

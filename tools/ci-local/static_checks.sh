@@ -19,9 +19,12 @@ check() {
 git archive --format=tar --prefix=sideline/ HEAD > "$LOGS/release.tar"
 tar -tf "$LOGS/release.tar" > "$LOGS/release.list"
 check release-docs "git-archive" bash tools/ci/release_docs_check.sh "$LOGS/release.list" .
-check npm-audit "npm-$(npm --version)" bash tools/ci/npm_audit.sh tools/ci-local/jest-amd tests/playwright
+check npm-audit "npm-$(npm --version)" bash tools/ci/npm_audit.sh tools/ci-local/jest-amd tests/playwright tests/nvda
 check static-rules "semgrep-$(${SEMGREP:-semgrep} --version 2>/dev/null | head -1)" env SEMGREP="${SEMGREP:-semgrep}" bash tools/ci/static_rules.sh
 check workflow-lint "$(grep -oE '^ACTIONLINT=[0-9.]+' tools/ci/workflow_lint.sh | tr = -)" bash tools/ci/workflow_lint.sh
+check codeql-check-tests "$(python3 --version | tr " " -)" python3 tools/ci/codeql_check_test.py
+check browser-check-tests "node-$(node --version)" node --test tools/ci/browser_check.test.js
+check playwright-matrix-tests "bash" bash tools/ci/playwright_matrix.sh --self-test
 if [[ -x ${CODEQL:-/opt/codeql/codeql/codeql} ]]; then
     check codeql "codeql-$("${CODEQL:-/opt/codeql/codeql/codeql}" version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)" \
         bash tools/ci-local/codeql.sh "$CO" "$LOGS/codeql"

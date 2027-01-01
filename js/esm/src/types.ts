@@ -55,6 +55,7 @@ export interface PanelStrings {
     translatedNote: string;
     languageFallback: string;
     saved: string;
+    answerDeleted: string;
 }
 
 /** Props the PHP side passes in through data-react-props. */

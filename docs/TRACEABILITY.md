@@ -1,10 +1,10 @@
-# Abdeckungsmatrix mod_sideline 0.4.7
+# Abdeckungsmatrix mod_sideline 0.4.8
 
 Stand: 31.12.2026 (0.4.4 und 0.4.5 beheben nur CI- und Messbefunde, 0.4.6 die Re-Audit-Befunde #32 und #33, 0.4.7 die Befunde #34 bis #38 und bereitet #6, #12, #14, #25, #28 zur Entscheidung vor, Läufe in `docs/ISSUE_NACHWEISE_0.4.7.md`; die übrigen Nachweise der Anforderungen gelten aus 0.4.3, Läufe auf 0.4.6 in `docs/ISSUE_NACHWEISE_0.4.6.md`). Jede Zeile nennt die Umsetzung und den **ausgeführten** Nachweis. Ausgeführt heißt: lokal im Container gelaufen, nicht in GitHub-CI (siehe P-37).
 
 Legende: ✔ umgesetzt und getestet · ◐ teilweise / mit benannter Lücke · ✘ offen
 
-Testorte: `tests/**/*_test.php` (PHPUnit, mod_sideline_testsuite), `adapter/*/tests` (slcmod-Suites), `tests/behat/*.feature` (Behat), `js/esm/tests` und `tests/js` (Jest), `tests/playwright` (Playwright).
+Testorte: `tests/**/*_test.php` (PHPUnit, mod_sideline_testsuite), `adapter/*/tests` (slcmod-Suites), `tests/behat/*.feature` (Behat), `js/esm/tests` und `tests/js` (Jest), `tests/playwright` (Playwright), `tests/nvda` (NVDA unter Windows).
 Läufe (0.4.3, 09.11.2026): auf dem GitHub-Checkout des entpackten Auslieferungs-ZIP `mod_sideline-2026110900.zip`, mit moodle-plugin-ci 4.5.11 lokal. Ergebnisse: `docs/ISSUE_NACHWEISE_0.4.3.md`, Abschnitt „Gesamtergebnis“. Matrix 8/8, PHPUnit 500/500, Behat 35/35 Szenarien, Races 9/9, Upgrade 8/8, Coverage 90,20 %, Playwright 3 × 15/15 auf 5.3 und 4.5, k6 mit Gruppenpfad ohne Web-Service-Fehler. Neu gegenüber 0.4.2: PHPUnit `group_events_test`, `operational_check_test`, vier Fälle in `ai_records_test`; Behat `group_events.feature`; Playwright `screenreader.spec.js` (React und AMD); Jest Statusmeldung; Races Privacy-Löschung gegen den KI-Kern, gleicher Prompt eines anderen Plugins, Ende des Teilens auf zweitem Prozess; Upgrade aus vier Ausgangsständen in acht Zellen mit Darüberkopieren; Ausführungsplan und Million-Nutzende-Messung der Namensprüfung.
 
 Läufe (0.4.2, 03.11.2026): auf dem GitHub-Checkout des entpackten Auslieferungs-ZIP, mit moodle-plugin-ci 4.5.11 lokal. Ergebnisse: `docs/ISSUE_NACHWEISE_0.4.2.md`, Abschnitt „Gesamtergebnis“. Neu gegenüber 0.4.1: PHPUnit 474 (vorher 461; `ai_records_test`, `day_count_test`), Behat 32 Szenarien (vorher 30; `group_daycount.feature`), Upgrade aus drei Ausgangsständen in sechs Zellen, Negativkontrolle zu #29, Messprofile `bench_names.php` und `bench_import.php` auf PostgreSQL und MariaDB.
@@ -111,7 +111,7 @@ Läufe (0.3.0, 29.10.2026):
 | P-35 Tests je Zustand, Regel, Persona, Dialogtyp, Subplugin, Recht | ✔ / ◐ | siehe Testorte; Property-Test der Regeln | Lücke wie L-15 |
 | P-36 Negativtests | ✔ | | `access_security_test`, `state_model_test`, `rule_evaluator_test` |
 | P-37 Matrix Moodle, PostgreSQL/MariaDB, CI | ◐ | lokal Moodle 4.5–5.3 auf PG 17, MariaDB 11.4 mit 4.5 und 5.3, Chrome 153; PHP 8.1 (4.5), 8.2 (5.0) und 8.3 zur Laufzeit | Lücke: GitHub-CI-Lauf steht aus; die CI-Schritte laufen lokal 1:1 (`tools/ci-local/`) |
-| P-38 Barrierefreiheit | ✔ / ◐ | native Controls, Labels, Fokus, aria-live, reduzierte Bewegung; ab 0.4.3 Statusmeldung nach jeder Aktion (4.1.3) und Fokus-Umriss bei erzwungenen Farben (2.4.7) | Jest (axe), Behat mit axe (WCAG 1.3.1, 1.4.1, 4.1.2), Playwright mit axe und Tastaturbedienung, `screenreader.spec.js`; ◐ Screenreader von Hand (`docs/A11Y_SMOKE.md`, Abschnitt 3) |
+| P-38 Barrierefreiheit | ✔ / ◐ | native Controls, Labels, Fokus, aria-live, reduzierte Bewegung; ab 0.4.3 Statusmeldung nach jeder Aktion (4.1.3) und Fokus-Umriss bei erzwungenen Farben (2.4.7) | Jest (axe), Behat mit axe (WCAG 1.3.1, 1.4.1, 4.1.2), Playwright mit axe und Tastaturbedienung, `screenreader.spec.js`; ab 0.4.8 echtes NVDA im Workflow `a11y-nvda.yml` (`docs/A11Y_SMOKE.md`, Abschnitt 3), ◐ bis zum ersten Lauf auf `main` |
 | P-39 Performance-Budgets | ✔ | Budgets siehe unten, `tools/bench.php`, k6-Lasttest über HTTP | Messung unten, `cache_concurrency_test`, `tests/load/README.md` |
 | P-40 Keine Lehrenden-Einsicht | ✔ | | `external_test` |
 | P-41 Debug-Export | ✔ | | `debug_export_test` |

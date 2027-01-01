@@ -98,6 +98,10 @@ $gen->get_plugin_generator('mod_sideline')->create_question([
         ['label' => 'A break', 'effect' => 'pause_ok'], ['label' => 'Nothing', 'effect' => 'none']],
         'multiple' => 1, 'minselect' => 1, 'maxselect' => 2],
 ]);
+// The persona choice with consent gate and typing animation, for the runs with a screen reader (tests/nvda, issue #25).
+$persona = $gen->create_module('sideline', ['course' => $course->id, 'name' => 'Persona coach', 'display' => 'page',
+    'typing' => 1, 'consentrequired' => 1, 'personachoice' => 1, 'persona' => 'reporter',
+    'personas' => ['reporter', 'mentor']]);
 // A right-to-left language without texts of its own, as the CI site has English only. A real pack is never touched.
 $rtl = $CFG->dataroot . '/lang/he';
 if (!file_exists($rtl . '/langconfig.php')) {
@@ -109,6 +113,7 @@ if (!file_exists($rtl . '/langconfig.php')) {
 
 $exports = ['SL_BASE_URL' => $CFG->wwwroot, 'SL_COURSEID' => $course->id, 'SL_TYPING_CMID' => $typing->cmid,
     'SL_MULTI_CMID' => $multi->cmid, 'SL_GROUP_CMID' => $groupcoach->cmid, 'SL_A11Y_CMID' => $a11y->cmid,
+    'SL_PERSONA_CMID' => $persona->cmid,
     'SL_PASSWORD' => $password];
 $users = [];
 // Student6 and student7: the screen reader proxy (screenreader.spec.js), each journey with a learner of its own.

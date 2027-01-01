@@ -1,6 +1,6 @@
-# Barrierefreiheit: automatische Prüfungen und manueller Smoke-Test (Issue #25)
+# Barrierefreiheit: automatische Prüfungen und Prüfung mit NVDA (Issue #25)
 
-Stand 0.4.3 (09.11.2026).
+Stand 0.4.8 (31.12.2026).
 
 ## 1. Was automatisch geprüft wird
 
@@ -24,7 +24,7 @@ Beide Panels laufen durch: React ab Moodle 5.3, AMD in 4.5 bis 5.2 (`tools/ci-lo
 
 ## 2. Automatische Annäherung an den Screenreader (ab 0.4.3)
 
-`tests/playwright/screenreader.spec.js` prüft, was der Browser einem Screenreader übergibt: den Barrierefreiheitsbaum (ARIA-Snapshot), was Live-Regionen nach einer Aktion ansagen (ein MutationObserver zeichnet Text auf, der in einer Live-Region erscheint und nicht `aria-hidden` ist), wohin der Fokus geht, ob die Tastatur gefangen wird, erzwungene Farben und reduzierte Bewegung. Das ist eine Annäherung: Wie NVDA oder VoiceOver den Baum vorlesen, prüft sie nicht. Die Prüfungen fanden zwei Fehler, die in 0.4.3 behoben sind:
+`tests/playwright/screenreader.spec.js` prüft, was der Browser einem Screenreader übergibt: den Barrierefreiheitsbaum (ARIA-Snapshot), was Live-Regionen nach einer Aktion ansagen (ein MutationObserver zeichnet Text auf, der in einer Live-Region erscheint und nicht `aria-hidden` ist), wohin der Fokus geht, ob die Tastatur gefangen wird, erzwungene Farben und reduzierte Bewegung. Das ist eine Annäherung: Was NVDA daraus macht, prüft Abschnitt 3. Die Prüfungen fanden zwei Fehler, die in 0.4.3 behoben sind:
 
 - Eine Antwort ohne Wirkung auf den Kommentar änderte im React-Panel nichts Sichtbares; ein Screenreader sagte nach „Antworten“ nichts. Jetzt sagt eine Statusmeldung „Gespeichert.“ (beide Panels, nach jeder Aktion).
 - Im Windows-Kontrastmodus verschwand der Tastaturfokus der Bedienelemente, weil Bootstrap ihn als Schatten zeichnet. Jetzt zeichnet das Plugin dort einen Umriss.
@@ -39,38 +39,29 @@ Beide Panels laufen durch: React ab Moodle 5.3, AMD in 4.5 bis 5.2 (`tools/ci-lo
 
 Läufe: `tools/ci-local/playwright.sh MOODLE_503_STABLE 3 10` und `MOODLE_405_STABLE 3 10` am 10.11.2026 auf dem Checkout des Auslieferungs-ZIP, je drei volle Läufe mit 15/15 (lokal, Evidenzstufe C), auf GitHub mit dem manuellen Workflow `playwright.yml`.
 
-## 3. Was nur von Hand geprüft werden kann (#25, offen)
+## 3. Mit echtem NVDA unter Windows (#25, ab 0.4.8)
 
-Ein Screenreader lässt sich nicht automatisieren. Nach dem Re-Audit vom 31.12.2026 bleibt einmalig der NVDA-Durchlauf offen; Zoom, RTL, schmale Ansichten, Reduced Motion und Forced Colors sind automatisiert abgenommen und werden nicht als Sonderpaket wiederholt, ein VoiceOver-Auftrag entfällt. Durchführung durch die Entwicklung oder eine qualifizierte Testperson in einer Testumgebung, nicht auf einem Produktivsystem.
+Ab 0.4.8 ersetzt der Workflow **Accessibility (NVDA)** (`.github/workflows/a11y-nvda.yml`) den früher vorgesehenen Durchlauf von Hand; ein separates Handprotokoll und ein VoiceOver-Auftrag entfallen. Er startet bei jedem Push auf `main`, auch als Ergebnis eines Merges, und von Hand auf einem wählbaren Branch (von Hand erst, wenn die Datei auf dem Default-Branch liegt). Er ist kein Pflichtcheck. Die Suite liegt in `tests/nvda/`, dort steht in `README.md`, wie sie arbeitet.
 
-Umgebung: Windows mit NVDA (aktuelle Version), Firefox und Chrome (aktuelle Versionen); Moodle 5.3 (React-Panel) und Moodle 4.5 (AMD-Panel), je mit dem Kurs aus `tests/playwright/seed.php` und dem Plugin in der geprüften Version.
+Vier Zellen: Moodle 4.5 (AMD-Panel) und 5.3 (React-Panel), je mit dem auf dem Runner installierten Google Chrome und Mozilla Firefox (nicht Playwrights eigene Browser).
 
-| Nr. | Ablauf (Lernende) | Erwartung: Name, Ansage, Fokus, Tastatur | automatisch angenähert | 5.3 Firefox | 5.3 Chrome | 4.5 Firefox | 4.5 Chrome |
-|---|---|---|---|---|---|---|---|
-| 1 | Kursseite öffnen, mit `D` zu den Landmarken springen | Region „Sideline Learning Coach“ wird angesagt | Region und Name | ☐ | ☐ | ☐ | ☐ |
-| 2 | **Zustimmung:** Frage mit Pfeiltasten lesen, „I agree“ mit Enter | Frage vollständig vorgelesen; danach wird der Kommentar angesagt (Live-Region), der Fokus bleibt im Panel | Ansage und Fokus | ☐ | ☐ | ☐ | ☐ |
-| 3 | **Kommentar** mit Tippanimation | Der vollständige Text wird einmal vorgelesen, nicht Buchstabe für Buchstabe | voller Text einmal | ☐ | ☐ | ☐ | ☐ |
-| 4 | **Persona** wählen (Auswahlliste), mit Tastatur | Name der Liste und gewählte Option angesagt; der neue Kommentar wird angesagt; kein Fokusverlust | Name (axe) | ☐ | ☐ | ☐ | ☐ |
-| 5 | **Mehrfachwahl:** Checkboxen mit Leertaste, Hinweis „Select 1 to 2 options.“ | Hinweis mit der Gruppe angesagt; beim Überschreiten des Maximums „Answer“ als nicht verfügbar angesagt; keine Tastaturfalle | Hinweis (axe), Schaltfläche deaktiviert | ☐ | ☐ | ☐ | ☐ |
-| 6 | **Antwort löschen:** „Show my answers“, „Delete answer“ | Ergebnis als Statusmeldung angesagt; der Fokus landet auf einem sinnvollen Element, nicht am Seitenanfang | Ansage „Gespeichert.“ | ☐ | ☐ | ☐ | ☐ |
-| 7 | **Gruppen-Opt-in:** Checkboxen „Share …“ und „My first name may be shown“, „Save“ | Beschriftungen vollständig; nach dem Speichern Statusmeldung | Beschriftungen (axe), Ansage | ☐ | ☐ | ☐ | ☐ |
-| 8 | **Gruppen-Widerruf:** Häkchen entfernen, „Save“ | Statusmeldung; Zustand der Checkboxen wird korrekt angesagt | Ansage | ☐ | ☐ | ☐ | ☐ |
+| Test | Was NVDA sagen muss | Fokus und Seite |
+|---|---|---|
+| Zustimmung und Widerruf | Panel als benannte Landmarke; Zweck vollständig vor der Entscheidung; „I agree“ als Schaltfläche; danach „Saved.“ und der Kommentar; nach dem Widerruf „You decided not to use the coach …“ | Fokus nach beiden Aktionen im Panel; der alte Kommentar ist beim Weiterlesen nicht mehr da |
+| Kommentar | jeder Text genau einmal vollständig angesagt, während er getippt wird, der Anfang nicht wiederholt; beim Lesen genau einmal | – |
+| Persona | Name und Rolle der Liste, aktive Persona; nach der Pfeiltaste die neue; beim Zurückkehren die neue als aktive | Fokus nach der Wahl im Panel |
+| Mehrfachwahl | Frage und Hinweis „Select 1 to 2 options.“; je Option Name, Kontrollfeld, „not checked“, nach der Leertaste „checked“; „Saved.“; die gespeicherte Antwort „Little time, Tired“ | Fokus nach dem Absenden im Panel |
+| Antwort löschen | „Delete answer“ als Schaltfläche; danach „Answer deleted.“ | Fokus im Panel, nächstes Tab bleibt im Panel; die Antwort ist weg |
+| Gruppenfreigabe und Rücknahme | Name und Zustand des Kontrollfelds vor und nach der Leertaste, „Saved.“ nach beiden Richtungen, danach „not checked“ | Fokus nach dem Speichern im Panel |
+| Tastatur | – | Tab und Umschalt+Tab erreichen und verlassen das Panel |
 
-Je Zelle: ✔, oder ✘ mit Beschreibung (fehlender Name, falsche oder fehlende Ansage, Fokusverlust, Tastaturfalle). Ein ✘ wird mit Schritt, Erwartung und tatsächlichem Verhalten erfasst, korrigiert, gezielt nachgetestet und als Regression in Jest/axe oder Playwright aufgenommen.
+Kein Erfolg ohne Nachweis: `tools/ci/browser_check.js --nvda` verlangt je Zelle sieben bestandene Tests, in jedem ein echtes NVDA unter Windows, die Browserversion und mindestens eine Ansage. Übersprungene, wiederholte, fehlende oder zusätzliche Tests sind FAIL.
 
-## 4. Protokollvorlage (#25, DoD)
+Protokoll je Test im Artefakt `nvda-<Moodle>-<Browser>-<Lauf>-<Versuch>` (90 Tage), Ordner `transcripts`: Betriebssystem, NVDA-, Browser-, Moodle- und Plugin-Version mit SHA, je Taste die Ansage und der Fokus, je Erwartung Soll und Ergebnis.
 
-| Feld | Wert |
-|---|---|
-| Datum, durchführende Person (Rolle) | |
-| Betriebssystem und Version | |
-| NVDA-Version | |
-| Firefox-Version, Chrome-Version | |
-| Moodle 5.3: Version/Build und Git-SHA | |
-| Moodle 4.5: Version/Build und Git-SHA | |
-| mod_sideline: Version und Git-SHA | |
-| Ergebnis-Matrix | Tabelle aus Abschnitt 3, ausgefüllt |
-| Screenshots | je Befund, mit Nummer des Schritts |
-| Befunde und Korrekturen | Schritt, Erwartung, tatsächlich, Korrektur (Commit), Nachtest, Regressionstest |
+### Befunde beim Aufbau der Suite (0.4.8 behoben)
 
-Das Protokoll gehört in Issue #25; eine Signatur oder Freigabeinstanz ist nicht nötig.
+Gefunden mit dem Probetreiber (`tools/ci-local/nvda-dryrun.sh`, kein Screenreader), beide mit Regression in Jest:
+
+- Nach dem Löschen einer Antwort sagte das Panel nur „Saved.“. Jetzt „Answer deleted.“ / „Antwort gelöscht.“ (beide Panels).
+- Im React-Panel sprang die Persona-Auswahl bis zur Antwort des Servers auf die alte Persona zurück; ein Screenreader hört dann die alte nach der neuen. Jetzt bleibt die Wahl stehen.

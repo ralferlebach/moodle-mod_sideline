@@ -27,14 +27,17 @@ const {defineConfig, devices} = require('@playwright/test');
 
 module.exports = defineConfig({
     testDir: '.',
+    // The suite with a real NVDA is a project of its own (tests/nvda, Windows only) and never matches here (#39).
     testMatch: '*.spec.js',
+    forbidOnly: !!process.env.CI,
     timeout: 60000,
     expect: {timeout: 15000},
     fullyParallel: false,
     workers: 1,
     // No retries: a journey that only passes on the second attempt is a failure.
     retries: 0,
-    reporter: process.env.CI ? [['list'], ['html', {open: 'never', outputFolder: 'playwright-report'}]] : 'list',
+    reporter: process.env.CI ? [['list'], ['json', {outputFile: 'results.json'}],
+        ['html', {open: 'never', outputFolder: 'playwright-report'}]] : 'list',
     use: {
         baseURL: process.env.SL_BASE_URL,
         trace: 'retain-on-failure',

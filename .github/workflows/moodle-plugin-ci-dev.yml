@@ -393,7 +393,7 @@ jobs:
         with:
           node-version: '22'
       - name: Audit every npm lockfile (development and CI tooling; the package ships no npm dependency)
-        run: bash tools/ci/npm_audit.sh tools/ci-local/jest-amd tests/playwright
+        run: bash tools/ci/npm_audit.sh tools/ci-local/jest-amd tests/playwright tests/nvda
 
   static-rules:
     name: "Development: Static rules"
@@ -427,6 +427,8 @@ jobs:
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           output: codeql-sarif
+      - name: Tests of the evaluation (both SARIF layouts, every way to fail)
+        run: python3 tools/ci/codeql_check_test.py
       - name: Every language analysed its files, and no alert
         run: python3 tools/ci/codeql_check.py codeql-sarif javascript actions
 
@@ -444,12 +446,13 @@ jobs:
     runs-on: ubuntu-22.04
     if: always()
     steps:
-      - name: All dev jobs must have succeeded
+      - name: The six functional dev jobs must have succeeded
         run: |
           result="${{ needs.lint-php.result }}-${{ needs.codeanalysis.result }}-${{ needs.quality.result }}-${{ needs.phpunit.result }}-${{ needs.behat.result }}-${{ needs.stale-files.result }}"
           if [[ "$result" == "success-success-success-success-success-success" ]]; then
-            echo "All dev CI jobs passed."
+            echo "The six functional dev jobs passed: lint, code analysis, quality, PHPUnit, Behat, stale files."
+            echo "Not part of this result, each with its own status: npm audit, Static rules, CodeQL, Workflow lint."
           else
-            echo "CI result: $result - one or more jobs failed or were cancelled."
+            echo "Result of the six functional dev jobs: $result - one or more failed or were cancelled."
             exit 1
           fi

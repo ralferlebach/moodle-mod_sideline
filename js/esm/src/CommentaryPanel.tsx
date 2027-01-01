@@ -146,13 +146,13 @@ const CommentaryPanel = ({cmid, typing, strings}: PanelProps) => {
      * Run an action, reload, keep the keyboard focus inside the panel and announce that it is done: the reload may
      * change nothing visible (an answer without effect), and a screen reader would then say nothing (WCAG 4.1.3).
      */
-    const act = async(action: () => Promise<unknown>) => {
+    const act = async(action: () => Promise<unknown>, done: string = strings.saved) => {
         try {
             await action();
             await load();
             region.current?.focus();
             // A different text each time, so that a repeated action is announced again.
-            setNotice((n) => (n === strings.saved ? strings.saved + '\u00a0' : strings.saved));
+            setNotice((n) => (n === done ? done + '\u00a0' : done));
         } catch {
             setFailed(true);
         }
@@ -209,7 +209,13 @@ const CommentaryPanel = ({cmid, typing, strings}: PanelProps) => {
                         <label htmlFor={`${id}-persona`} className="form-label me-2">{strings.personaLabel}</label>
                         <select id={`${id}-persona`} className="form-select form-select-sm d-inline-block w-auto"
                             value={data.persona}
-                            onChange={(e) => act(() => setPersona(cmid, e.target.value))}>
+                            onChange={(e) => {
+                                // The list shows the choice at once. Otherwise React resets it to the old persona until
+                                // the reload, and a screen reader says the old one after the new one (#25).
+                                const persona = e.target.value;
+                                setData({...data, persona});
+                                act(() => setPersona(cmid, persona));
+                            }}>
                             {personas.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
                         </select>
                     </div>
@@ -258,7 +264,7 @@ const CommentaryPanel = ({cmid, typing, strings}: PanelProps) => {
                 {answers !== null ? (
                     <div id={`${id}-answers`} data-region="answers" className="mt-2">
                         <AnswerList answers={answers} strings={strings} onDelete={async(questionid) => {
-                            await act(() => deleteAnswer(cmid, questionid));
+                            await act(() => deleteAnswer(cmid, questionid), strings.answerDeleted);
                             setAnswers((await getMyAnswers(cmid)).answers);
                         }} />
                     </div>

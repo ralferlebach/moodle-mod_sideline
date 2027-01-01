@@ -35,7 +35,7 @@ class panel {
     public const STRINGS = [
         'region', 'loading', 'error', 'retry', 'consentTitle', 'consentText', 'consentAccept', 'consentDecline',
         'consentWithdraw', 'consentDeclined', 'questionSubmit', 'questionSkip', 'questionTitle', 'answersShow',
-        'answersHide', 'answersEmpty', 'answerDelete', 'answerEffect', 'personaLabel', 'personaDefault',
+        'answersHide', 'answersEmpty', 'answerDelete', 'answerDeleted', 'answerEffect', 'personaLabel', 'personaDefault',
         'sharingTitle', 'sharingText', 'sharingPublish', 'sharingNamed', 'sharingReconsent', 'sharingSave',
         'sliderValue', 'textRemaining', 'selectHint', 'translatedNote', 'languageFallback', 'saved',
     ];

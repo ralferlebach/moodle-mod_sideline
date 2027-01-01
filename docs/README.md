@@ -18,19 +18,21 @@ Werkzeuge, Pipelines und Testinfrastruktur. Fachliche Dokumentation: `DOCUMENTAT
 - `tools/ci/npm_audit.sh`: `npm audit` aller Lockfiles der Werkzeugketten, alle und Produktionsabhängigkeiten; FAIL bei jedem Advisory, fehlendem Lockfile, leerem Scan; prüft, dass das Paket kein `package.json` enthält (#38).
 - `tools/ci/static_rules.sh` mit `.semgrep/sideline.yml`: zehn Regeln für Eingaben, SQL, Ausgabe, Includes, Weiterleitungen, Codeausführung, `unserialize`, rohe HTTP-Aufrufe und HTML-Injektion im JavaScript; Selbsttest mit `tools/ci/static_rules_fixtures/` (jede Regel muss anschlagen), gescannte Dateien gleich erwartete (#38). Semgrep-Version fest im Skript.
 - `tools/ci/workflow_lint.sh`: actionlint und shellcheck in fester Version mit Prüfsumme über alle Workflows (#38).
-- `.github/codeql/codeql-config.yml`, `tools/ci/codeql_check.py`, `tools/ci-local/codeql.sh`: CodeQL für JavaScript/TypeScript und Actions, Bundle-Version fest; FAIL ohne SARIF, ohne extrahierte Dateien, ohne Regeln oder bei jedem Ergebnis (#38).
+- `.github/codeql/codeql-config.yml`, `tools/ci/codeql_check.py`, `tools/ci-local/codeql.sh`: CodeQL für JavaScript/TypeScript und Actions, Bundle-Version fest; FAIL ohne lesbares SARIF, bei nicht abgeschlossener Analyse, ohne Regeln der Sprache, wenn eine konfigurierte Quelle fehlt oder bei jedem Ergebnis (#38). Liest Regeln im Treiber und je Abfragepaket (so schreibt sie die GitHub-Action); Tests in `codeql_check_test.py`. Das lokale Skript prüft beide Formen.
+- `tools/ci/browser_site.sh`, `browser_run.sh`, `browser_check.js`, `playwright_matrix.sh`: frisches Moodle mit Kurs, Testserver, Auswertung mit fester Testzahl und Auswahl der Moodle-Versionen für die beiden Browser-Workflows (#25, #39), unter Linux und Windows.
 - `tools/ci/release_docs_check.sh`: Betriebs- und Datenschutzhinweise im Release-Artefakt (README, CHANGES, Version, Verweise nur auf Dateien im Paket; #37).
 - `tools/ci-local/static_checks.sh <checkout> <logs>`: die vier Prüfungen ohne Moodle-Site, die Paketdokumentation und die Negativfälle der Adapter in einem Lauf, je Zeile Exit-Code, Laufzeit und Werkzeugversion.
 - `docs/privacy/`: Datenregister, KI-Protokolle, Betrieb und Löschprozess; Gruppenaggregate, Ereignismatrix und Restrisiken; Entscheidungsvorlagen (`ENTSCHEIDUNGEN.md`).
-- `docs/SPRACHMATRIX.md`, `docs/A11Y_SMOKE.md`, `docs/ABHAENGIGKEITEN.md`: Sprachunterstützung; Barrierefreiheit (automatisch und von Hand); Abhängigkeiten und Advisories.
-- `docs/ISSUE_NACHWEISE_0.4.0.md` bis `docs/ISSUE_NACHWEISE_0.4.7.md`: Nachweise je Issue.
+- `docs/SPRACHMATRIX.md`, `docs/A11Y_SMOKE.md`, `docs/ABHAENGIGKEITEN.md`: Sprachunterstützung; Barrierefreiheit (automatisch und mit NVDA); Abhängigkeiten und Advisories.
+- `docs/ISSUE_NACHWEISE_0.4.0.md` bis `docs/ISSUE_NACHWEISE_0.4.8.md`: Nachweise je Issue.
 - `docs/security/REVIEW_0.4.1.md`: unabhängiges Security-/Privacy-Review.
 
 ## Pipelines (`.github/workflows/`)
 - `moodle-plugin-ci-dev.yml`: schnelle Rückmeldung auf dem Entwicklungszweig (Moodle 4.5 und 5.3), mit denselben Adapter-Suiten und denselben vier Prüfungen wie main; dort heißen die Jobs „Development: …“ (auch „Development: CI complete“), damit der Kopf-Commit eines Pull Requests nach `main` jeden der fünf Pflichtkontexte nur einmal trägt, aus Main.
 - `moodle-plugin-ci-main.yml`: volle Matrix Moodle 4.5 bis 5.3 mit PostgreSQL und MariaDB (mit Adapter-Suites, Races, Behat), Frontend-Job, Upgrade-Job von vier Ausgangsreleases in acht Zellen (mit Darüberkopieren ab 0.4.1), Release-Artefakt, Coverage-Untergrenze, veraltete Dateien; „CI complete“ fasst diese Jobs nur zusammen. Daneben vier eigenständige Prüfungen, die nicht in „CI complete“ eingehen: `npm audit`, `Static rules`, `CodeQL`, `Workflow lint` (#38; mit „CI complete“ die fünf erforderlichen Checks für `main`, im Ruleset einzutragen). Kein Release-Gate, kein Versionsgleichlauf. moodle-plugin-ci, Semgrep, CodeQL, actionlint, shellcheck und die Actions sind auf Versionen beziehungsweise Commits festgelegt.
 - `load-k6.yml`: HTTP-Lasttest mit k6, nur manuell (siehe `tests/load/README.md`).
-- `playwright.yml`: Browser-Journeys in Chromium, nur manuell, Moodle-Version wählbar (siehe `tests/playwright/README.md`).
+- `playwright.yml`: Browser-Journeys in Chromium, bei jedem Push auf `main` mit Moodle 4.5 und 5.3, von Hand mit wählbarer Version (siehe `tests/playwright/README.md`).
+- `a11y-nvda.yml`: das Panel mit echtem NVDA unter Windows, bei jedem Push auf `main` und von Hand; Moodle 4.5 und 5.3 je in Chrome und Firefox (siehe `tests/nvda/README.md`). Beide sind keine Pflichtchecks.
 
 ## Testinfrastruktur
 - `tests/*.php`: PHPUnit (`mod_sideline_testsuite`). Die Adapter haben eigene Suites unter `adapter/*/tests`.
@@ -38,6 +40,7 @@ Werkzeuge, Pipelines und Testinfrastruktur. Fachliche Dokumentation: `DOCUMENTAT
 - `js/esm/tests/` (React-Panel, ab Moodle 5.3) und `tests/js/` (AMD-Panel): Jest.
 - `tests/load/`: k6-Plan, Seed- und Prüfskript für den HTTP-Lasttest.
 - `tests/playwright/`: Browser-Journeys mit Playwright und axe, Annäherung an den Screenreader (`screenreader.spec.js`), eigenes Seed-Skript.
+- `tests/nvda/`: dasselbe Panel mit echtem NVDA (Guidepup), eigenes Lockfile, Node 24.
 - `tests/coverage.php` legt den Umfang der Abdeckungsmessung fest, `tools/coverage_gate.php` erzwingt die Untergrenze.
 
 ## Was Pipelines schon rot gemacht hat

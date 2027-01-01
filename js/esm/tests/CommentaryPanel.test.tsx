@@ -45,7 +45,7 @@ const keys: (keyof PanelStrings)[] = [
     'consentDeclined', 'questionSubmit', 'questionSkip', 'questionTitle', 'answersShow', 'answersHide', 'answersEmpty',
     'answerDelete', 'answerEffect', 'personaLabel', 'personaDefault', 'sharingTitle', 'sharingText', 'sharingPublish',
     'sharingNamed', 'sharingReconsent', 'sharingSave', 'sliderValue', 'textRemaining', 'selectHint', 'translatedNote',
-    'languageFallback', 'saved',
+    'languageFallback', 'saved', 'answerDeleted',
 ];
 // Every UI string is recognisable, so the tests can prove that no text is hard-coded.
 const strings = Object.fromEntries(keys.map((k) => [k, `«${k}»`])) as unknown as PanelStrings;
@@ -296,6 +296,8 @@ describe('CommentaryPanel', () => {
         await click(screen.getByRole('button', {name: '«answerDelete»'}));
         expect(mockFetchOne).toHaveBeenCalledWith({methodname: 'mod_sideline_delete_answer', args: {cmid: 7, questionid: 5}});
         expect(screen.getByText('«answersEmpty»')).toBeInTheDocument();
+        // The panel is the live region: it says that the answer is gone, not only that something was saved (#25).
+        expect(document.querySelector('[data-region="notice"]')).toHaveTextContent('«answerDeleted»');
     });
 
     it('lets the learner choose a persona with a labelled select', async() => {
@@ -306,6 +308,18 @@ describe('CommentaryPanel', () => {
             fireEvent.change(screen.getByLabelText('«personaLabel»'), {target: {value: 'reporter'}});
         });
         expect(mockFetchOne).toHaveBeenCalledWith({methodname: 'mod_sideline_set_persona', args: {cmid: 7, persona: 'reporter'}});
+    });
+
+    it('keeps the chosen persona in the list while the server still works on it', async() => {
+        mockFetchOne.mockResolvedValueOnce(ok({persona: 'mentor',
+            personas: [{key: 'mentor', name: 'Mentor'}, {key: 'reporter', name: 'Reporter'}]}))
+            .mockReturnValueOnce(new Promise(() => undefined));
+        await renderPanel();
+        const select = screen.getByLabelText('«personaLabel»');
+        await act(async() => {
+            fireEvent.change(select, {target: {value: 'reporter'}});
+        });
+        expect(select).toHaveValue('reporter');
     });
 
     it('opts in to group sharing; the name needs sharing first', async() => {

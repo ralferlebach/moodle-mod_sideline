@@ -29,7 +29,7 @@ const keys = ['region', 'loading', 'error', 'retry', 'consentTitle', 'consentTex
     'consentWithdraw', 'consentDeclined', 'questionSubmit', 'questionSkip', 'questionTitle', 'answersShow', 'answersHide',
     'answersEmpty', 'answerDelete', 'answerEffect', 'personaLabel', 'personaDefault', 'sharingTitle', 'sharingText',
     'sharingPublish', 'sharingNamed', 'sharingReconsent', 'sharingSave', 'sliderValue', 'textRemaining', 'selectHint',
-    'translatedNote', 'languageFallback', 'saved'];
+    'translatedNote', 'languageFallback', 'saved', 'answerDeleted'];
 const strings = Object.fromEntries(keys.map((k) => [k, `«${k}»`]));
 
 let axe = null;
@@ -262,6 +262,8 @@ describe('AMD panel', () => {
         await click(byText('button', '«answerDelete»'));
         expect(global.mockCall).toHaveBeenCalledWith({methodname: 'mod_sideline_delete_answer', args: {cmid: 7, questionid: 5}});
         expect(byText('p', '«answersEmpty»')).toBeDefined();
+        // The panel is the live region: it says that the answer is gone, not only that something was saved (#25).
+        expect(document.querySelector('[data-region="notice"]').textContent).toBe('«answerDeleted»');
     });
 
     it('chooses a persona with a labelled select', async() => {

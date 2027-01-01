@@ -149,12 +149,12 @@ const CommentaryPanel = /* @__PURE__ */ __name(({ cmid, typing, strings }) => {
   useEffect(() => {
     load();
   }, [load]);
-  const act = /* @__PURE__ */ __name(async (action) => {
+  const act = /* @__PURE__ */ __name(async (action, done = strings.saved) => {
     try {
       await action();
       await load();
       region.current?.focus();
-      setNotice((n) => n === strings.saved ? strings.saved + "\xA0" : strings.saved);
+      setNotice((n) => n === done ? done + "\xA0" : done);
     } catch {
       setFailed(true);
     }
@@ -252,10 +252,14 @@ const CommentaryPanel = /* @__PURE__ */ __name(({ cmid, typing, strings }) => {
             id: `${id}-persona`,
             className: "form-select form-select-sm d-inline-block w-auto",
             value: data.persona,
-            onChange: (e) => act(() => setPersona(cmid, e.target.value)),
+            onChange: (e) => {
+              const persona = e.target.value;
+              setData({ ...data, persona });
+              act(() => setPersona(cmid, persona));
+            },
             children: personas.map((p) => /* @__PURE__ */ jsxDEV("option", { value: p.key, children: p.name }, p.key, false, {
               fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-              lineNumber: 213,
+              lineNumber: 219,
               columnNumber: 50
             }))
           },
@@ -279,17 +283,17 @@ const CommentaryPanel = /* @__PURE__ */ __name(({ cmid, typing, strings }) => {
         /* @__PURE__ */ jsxDEV("fieldset", { children: [
           /* @__PURE__ */ jsxDEV("legend", { className: "h6", children: strings.sharingTitle }, void 0, false, {
             fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-            lineNumber: 224,
+            lineNumber: 230,
             columnNumber: 29
           }),
           /* @__PURE__ */ jsxDEV("p", { className: "small", children: strings.sharingText }, void 0, false, {
             fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-            lineNumber: 225,
+            lineNumber: 231,
             columnNumber: 29
           }),
           data.sharereconsent ? /* @__PURE__ */ jsxDEV("p", { className: "small", role: "status", children: strings.sharingReconsent }, void 0, false, {
             fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-            lineNumber: 226,
+            lineNumber: 232,
             columnNumber: 52
           }) : null,
           /* @__PURE__ */ jsxDEV("div", { className: "form-check", children: [
@@ -306,18 +310,18 @@ const CommentaryPanel = /* @__PURE__ */ __name(({ cmid, typing, strings }) => {
               false,
               {
                 fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-                lineNumber: 228,
+                lineNumber: 234,
                 columnNumber: 33
               }
             ),
             /* @__PURE__ */ jsxDEV("label", { className: "form-check-label", htmlFor: `${id}-publish`, children: strings.sharingPublish }, void 0, false, {
               fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-              lineNumber: 230,
+              lineNumber: 236,
               columnNumber: 33
             })
           ] }, void 0, true, {
             fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-            lineNumber: 227,
+            lineNumber: 233,
             columnNumber: 29
           }),
           namesallowed ? /* @__PURE__ */ jsxDEV("div", { className: "form-check", children: [
@@ -335,33 +339,33 @@ const CommentaryPanel = /* @__PURE__ */ __name(({ cmid, typing, strings }) => {
               false,
               {
                 fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-                lineNumber: 234,
+                lineNumber: 240,
                 columnNumber: 37
               }
             ),
             /* @__PURE__ */ jsxDEV("label", { className: "form-check-label", htmlFor: `${id}-named`, children: strings.sharingNamed }, void 0, false, {
               fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-              lineNumber: 236,
+              lineNumber: 242,
               columnNumber: 37
             })
           ] }, void 0, true, {
             fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-            lineNumber: 233,
+            lineNumber: 239,
             columnNumber: 33
           }) : null
         ] }, void 0, true, {
           fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-          lineNumber: 223,
+          lineNumber: 229,
           columnNumber: 25
         }),
         /* @__PURE__ */ jsxDEV("button", { type: "submit", className: "btn btn-secondary btn-sm mt-1", children: strings.sharingSave }, void 0, false, {
           fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-          lineNumber: 240,
+          lineNumber: 246,
           columnNumber: 25
         })
       ] }, void 0, true, {
         fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-        lineNumber: 219,
+        lineNumber: 225,
         columnNumber: 21
       }) : null,
       /* @__PURE__ */ jsxDEV("div", { className: "mt-3 d-flex flex-wrap gap-2", children: [
@@ -379,7 +383,7 @@ const CommentaryPanel = /* @__PURE__ */ __name(({ cmid, typing, strings }) => {
           false,
           {
             fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-            lineNumber: 246,
+            lineNumber: 252,
             columnNumber: 25
           }
         ) : null,
@@ -395,25 +399,25 @@ const CommentaryPanel = /* @__PURE__ */ __name(({ cmid, typing, strings }) => {
           false,
           {
             fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-            lineNumber: 252,
+            lineNumber: 258,
             columnNumber: 25
           }
         ) : null
       ] }, void 0, true, {
         fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-        lineNumber: 244,
+        lineNumber: 250,
         columnNumber: 17
       }),
       answers !== null ? /* @__PURE__ */ jsxDEV("div", { id: `${id}-answers`, "data-region": "answers", className: "mt-2", children: /* @__PURE__ */ jsxDEV(AnswerList, { answers, strings, onDelete: async (questionid) => {
-        await act(() => deleteAnswer(cmid, questionid));
+        await act(() => deleteAnswer(cmid, questionid), strings.answerDeleted);
         setAnswers((await getMyAnswers(cmid)).answers);
       } }, void 0, false, {
         fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-        lineNumber: 260,
+        lineNumber: 266,
         columnNumber: 25
       }) }, void 0, false, {
         fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-        lineNumber: 259,
+        lineNumber: 265,
         columnNumber: 21
       }) : null
     ] }, void 0, true, {
@@ -435,7 +439,7 @@ const CommentaryPanel = /* @__PURE__ */ __name(({ cmid, typing, strings }) => {
         body,
         /* @__PURE__ */ jsxDEV("p", { className: "visually-hidden", "data-region": "notice", children: notice }, void 0, false, {
           fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-          lineNumber: 275,
+          lineNumber: 281,
           columnNumber: 13
         })
       ]
@@ -444,7 +448,7 @@ const CommentaryPanel = /* @__PURE__ */ __name(({ cmid, typing, strings }) => {
     true,
     {
       fileName: "public/mod/sideline/js/esm/src/CommentaryPanel.tsx",
-      lineNumber: 271,
+      lineNumber: 277,
       columnNumber: 9
     }
   );

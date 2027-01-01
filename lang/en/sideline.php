@@ -457,6 +457,7 @@ $string['transferpart_sources'] = 'Course union (further courses and course bran
 $string['typing'] = 'Typing animation';
 $string['typing_help'] = 'Shows messages as if they were being typed. Learners who ask their system for reduced motion always see the complete text at once.';
 $string['ui_answerdelete'] = 'Delete answer';
+$string['ui_answerdeleted'] = 'Answer deleted.';
 $string['ui_answereffect'] = 'Effect';
 $string['ui_answersempty'] = 'You have not answered any question yet.';
 $string['ui_answershide'] = 'Hide my answers';
